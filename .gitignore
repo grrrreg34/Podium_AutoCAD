@@ -1,0 +1,65 @@
+## Standard C# / .NET Core / Visual Studio Git Ignore File
+
+#########################
+# Visual Studio / IDE #
+#########################
+.vs/
+*.sln.ide*
+*.suo
+*.user
+*.useros
+*.userprefs
+*.v1[0-7].suo
+
+#########################
+# Build and Output Files #
+#########################
+[Bb]in/
+[Oo]bj/
+
+# Debug and Release binaries
+[Dd]ebug/
+[Rr]elease/
+# Also ignore the specific framework output folders
+net*/
+x64/
+x86/
+
+# Package files
+*.nupkg
+*.snupkg
+*.dll
+*.exe
+*.pdb
+
+# Build cache and related files
+*.cache
+*.obj
+*.o
+*.lo
+*.la
+*.builds
+
+#########################
+# NuGet & Dependencies #
+#########################
+# Packages directory
+packages/
+# NuGet cache/lock files
+project.assets.json
+*.nuget.g.props
+*.nuget.g.targets
+*.nuget.dgspec.json
+slnx.sqlite
+VSWorkspaceState.json
+
+#########################
+# ACAD/COM Interop #
+#########################
+# Ignore common interop assembly files if they are generated locally
+Interop.*.dll
+
+# The test data file should usually be ignored if it's large, but if you want 
+# to keep test_data.json committed for testing consistency, REMOVE the line below.
+# If you remove the line below, make sure the file property is set to "Copy always".
+# test_data.json
