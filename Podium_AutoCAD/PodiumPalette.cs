@@ -28,7 +28,7 @@ namespace Podium_AutoCAD
                     Height = 30,
                     Margin = new System.Windows.Thickness(5)
                 };
-                getJsonButton.Click += (sender, e) => RibbonSetup.LoadJson();
+                getJsonButton.Click += (sender, e) => Commands.LoadJson();
 
                 System.Windows.Controls.Button closeButton = new System.Windows.Controls.Button
                 {
@@ -37,11 +37,7 @@ namespace Podium_AutoCAD
                     Margin = new System.Windows.Thickness(5)
                 };
                 closeButton.Click += (sender, e) => {
-                    Document doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument;
-                    if (doc != null)
-                    {
-                        doc.SendStringToExecute("HIDEPODIUMPANEL ", true, false, false);
-                    }
+                    PodiumPalette.Instance.Visible = false;
                 };
 
                 System.Windows.Controls.Button processJsonButton = new System.Windows.Controls.Button
@@ -50,7 +46,7 @@ namespace Podium_AutoCAD
                     Height = 30,
                     Margin = new System.Windows.Thickness(5)
                 };
-                processJsonButton.Click += (sender, e) => RibbonSetup.ProcessPodiumData();
+                processJsonButton.Click += (sender, e) => Commands.ProcessPodiumData();
 
                 System.Windows.Controls.StackPanel panel = new System.Windows.Controls.StackPanel();
                 panel.Children.Add(getJsonButton);

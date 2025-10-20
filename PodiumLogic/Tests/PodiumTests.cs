@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
-using PodiumLogic; // Required for PodiumProcessor and DetailedExtrusionData
+using PodiumLogic.Data;
+using PodiumLogic.Processing;
 using System.IO;
 using System.Linq;
 
