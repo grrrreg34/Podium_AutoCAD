@@ -12,8 +12,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Threading.Tasks; // Required for async/await
-using System.Web; // Required for HttpUtility.ParseQueryString
+using System.Threading.Tasks;
+using System.Web;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -90,19 +90,19 @@ namespace Podium_AutoCAD
         // COMMAND METHOD DEFINITIONS
         // ----------------------------------------------------------------------------------
 
-        [CommandMethod("SHOWPODIUMPANEL", CommandFlags.Modal)]
+        [CommandMethod("PODIUM_SHOWPANEL", CommandFlags.Modal)]
         public static void ShowPodiumPanelCommand()
         {
             PodiumPalette.Instance.Visible = true;
         }
 
-        [CommandMethod("HIDEPODIUMPANEL", CommandFlags.Modal)]
+        [CommandMethod("PODIUM_HIDEPANEL", CommandFlags.Modal)]
         public static void HidePodiumPanelCommand()
         {
             PodiumPalette.Instance.Visible = false;
         }
 
-        [CommandMethod("PODIUMLOGIN", CommandFlags.Modal)]
+        [CommandMethod("PODIUM_LOGIN", CommandFlags.Modal)]
         public static void PodiumLoginCommand()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
@@ -144,9 +144,8 @@ namespace Podium_AutoCAD
         }
 
 
-        // --- LOADJSON Command ---
-        [CommandMethod("LOADJSON")]
-        public static void LoadJson()
+        [CommandMethod("PODIUM_SETFILEPATH")]
+        public static void SetJsonFilePath()
         {
             OpenFileDialog openDialog = new OpenFileDialog
             {
@@ -168,9 +167,8 @@ namespace Podium_AutoCAD
             }
         }
 
-        // --- PROCESS DATA Command ---
-        [CommandMethod("PROCESSPODIUMDATA", CommandFlags.Modal | CommandFlags.Session)]
-        public static void ProcessPodiumData()
+        [CommandMethod("PODIUM_GENERATEALLELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateAllElements()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
@@ -178,7 +176,7 @@ namespace Podium_AutoCAD
 
             if (string.IsNullOrEmpty(Commands.SelectedJsonPath))
             {
-                ed.WriteMessage("\nError: No JSON file has been loaded yet. Please run LOADJSON.");
+                ed.WriteMessage("\nError: No Json filepath has been set yet. Please run PODIUM_SETFILEPATH.");
                 return;
             }
 
