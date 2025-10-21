@@ -50,33 +50,7 @@ namespace PodiumLogic.Mappers
                 JToken outerLoop = element.SelectToken("geometry.primary.value.profile.outerLoop");
 
                 JToken colorToken = element.SelectToken("geometry.primary.style.value.color");
-                string colorHex;
-                if (colorToken != null && colorToken.Type == JTokenType.Array)
-                {
-                    JArray colorArray = (JArray)colorToken;
-
-                    if (colorArray.Count >= 3)
-                    {
-                        double r = colorArray[0].Value<double>();
-                        double g = colorArray[1].Value<double>();
-                        double b = colorArray[2].Value<double>();
-
-                        int rInt = (int)Math.Round(r * 255.0);
-                        int gInt = (int)Math.Round(g * 255.0);
-                        int bInt = (int)Math.Round(b * 255.0);
-
-                        colorHex = $"{rInt:X2}{gInt:X2}{bInt:X2}";
-                    }
-                    else
-                    {
-                        colorHex = "000000";
-                    }
-                }
-                else
-                {
-                    colorHex = "000000";
-                }
-
+                string colorHex = ColorHelper.JTokenToHexString(colorToken);
 
                 return new DetailedExtrusionData
                 {

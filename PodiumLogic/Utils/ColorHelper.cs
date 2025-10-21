@@ -1,4 +1,5 @@
 ﻿using Autodesk.AutoCAD.Colors;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -31,6 +32,32 @@ namespace PodiumLogic.Utils
             {
                 return Color.FromColorIndex(ColorMethod.ByColor, 256);
             }
+        }
+
+        public static string JTokenToHexString(JToken colorToken)
+        {
+            if (colorToken != null && colorToken.Type == JTokenType.Array)
+            {
+                JArray colorArray = (JArray)colorToken;
+
+                if (colorArray.Count >= 3)
+                {
+                    double r = colorArray[0].Value<double>();
+                    double g = colorArray[1].Value<double>();
+                    double b = colorArray[2].Value<double>();
+
+                    int rInt = (int)Math.Round(r * 255.0);
+                    int gInt = (int)Math.Round(g * 255.0);
+                    int bInt = (int)Math.Round(b * 255.0);
+
+                    rInt = Math.Max(0, Math.Min(255, rInt));
+                    gInt = Math.Max(0, Math.Min(255, gInt));
+                    bInt = Math.Max(0, Math.Min(255, bInt));
+
+                    return $"{rInt:X2}{gInt:X2}{bInt:X2}";
+                }
+            }
+            return "000000";
         }
     }
 }

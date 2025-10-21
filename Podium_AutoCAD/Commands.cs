@@ -4,8 +4,11 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.Windows;
+using Microsoft.VisualBasic;
+using PodiumLogic.Constants;
 using PodiumLogic.Data;
 using PodiumLogic.Processing;
+using PodiumLogic.Utils;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,6 +21,8 @@ using System.Windows.Forms;
 using System.Windows.Media.Imaging;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using ColorHelper = PodiumLogic.Utils.ColorHelper;
+using Constants = PodiumLogic.Constants;
+using PropertyHelper = PodiumLogic.Utils.PropertyHelper;
 
 [assembly: CommandClass(typeof(Podium_AutoCAD.Commands))]
 [assembly: ExtensionApplication(typeof(Podium_AutoCAD.Commands))]
@@ -58,7 +63,7 @@ namespace Podium_AutoCAD
     }
 
     // --------------------------------------------------------------------------
-    // RIBBON SETUP AND COMMANDS
+    // SETUP AND COMMANDS
     // --------------------------------------------------------------------------
     public class Commands : IExtensionApplication
     {
@@ -174,92 +179,106 @@ namespace Podium_AutoCAD
             var db = doc.Database;
             var ed = doc.Editor;
 
+            ProgressMeter dataLoadProgress = new ProgressMeter();
+            ProgressMeter elementCreationProgress = new ProgressMeter();
+
             if (string.IsNullOrEmpty(Commands.SelectedJsonPath))
             {
                 ed.WriteMessage("\nError: No Json filepath has been set yet. Please run PODIUM_SETFILEPATH.");
                 return;
             }
 
-            using (DocumentLock docLock = doc.LockDocument())
+            List<DetailedExtrusionData> extrusionDataList;
+            try
             {
-                try
-                {
-                    IEnumerable<DetailedExtrusionData> extrusionDataList =
-                        PodiumProcessor.GetMappedExtrusionData(Commands.SelectedJsonPath);
+                dataLoadProgress.Start("Reading and Mapping JSON Data...");
+                AcadApp.UpdateScreen();
+                extrusionDataList = JsonDataExtractor.GetMappedExtrusionData(Commands.SelectedJsonPath).ToList();
 
-                    int processedCount = 0;
+                if (!extrusionDataList.Any())
+                {
+                    ed.WriteMessage("\nNo extrusion data found in JSON file.");
+                    return;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                dataLoadProgress.Stop();
+                //ed.WriteMessage($"\nFATAL ERROR reading JSON data: {ex.Message}");
+                return;
+            }
+            finally
+            {
+                dataLoadProgress.Stop();
+            }
+
+            int totalItems = extrusionDataList.Count;
+            int processedCount = 0;
+
+            elementCreationProgress.Start("Creating AutoCAD Elements");
+            elementCreationProgress.SetLimit(totalItems);
+
+            try
+            {
+                using (DocumentLock docLock = doc.LockDocument())
+                {
+                    using (Transaction tr = db.TransactionManager.StartTransaction())
+                    {
+                        RegAppTable rat = (RegAppTable)tr.GetObject(db.RegAppTableId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead);
+                        if (!rat.Has(GlobalConstants.PODIUM_APP_NAME))
+                        {
+                            rat.UpgradeOpen();
+                            RegAppTableRecord regApp = new RegAppTableRecord();
+                            regApp.Name = GlobalConstants.PODIUM_APP_NAME;
+                            rat.Add(regApp);
+                            tr.AddNewlyCreatedDBObject(regApp, true);
+                        }
+                        tr.Commit();
+                    }
 
                     using (Transaction tr = db.TransactionManager.StartTransaction())
                     {
-                        BlockTable bt = tr.GetObject(db.BlockTableId, OpenMode.ForRead) as BlockTable;
-                        BlockTableRecord btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite) as BlockTableRecord;
+                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead);
+                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], Autodesk.AutoCAD.DatabaseServices.OpenMode.ForWrite);
 
                         foreach (DetailedExtrusionData data in extrusionDataList)
                         {
                             try
                             {
-                                List<Point3d> points = PodiumProcessor.ConvertOuterLoopToPoints(data.OuterLoop);
-
-                                if (points.Count < 3) continue;
-
-                                using (Polyline poly = new Polyline())
+                                if (PodiumProcessor.CreatePodiumElement(data, btr, tr, db))
                                 {
-                                    for (int i = 0; i < points.Count; i++)
-                                    {
-                                        poly.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
-                                    }
-                                    if (points.Count < 3 || poly.Area == 0) continue;
-                                    poly.Closed = true;
-
-                                    using (Solid3d solid = new Solid3d())
-                                    {
-                                        Vector3d extrusionVector = Vector3d.ZAxis * (double)data.Depth;
-                                        using (SweepOptions sweepOpts = new SweepOptions())
-                                        {
-                                            solid.CreateExtrudedSolid((Entity)poly, extrusionVector, sweepOpts);
-                                        }
-
-                                        if (data.PlacementDataList.Any())
-                                        {
-                                            Matrix3d finalTransform = PodiumProcessor.CalculateCompositeMatrix(data.PlacementDataList);
-                                            solid.TransformBy(finalTransform);
-                                        }
-
-                                        solid.Color = ColorHelper.HexToAcadColor(data.Color);
-
-                                        btr.AppendEntity(solid);
-                                        tr.AddNewlyCreatedDBObject(solid, true);
-                                        processedCount++;
-                                    }
+                                    processedCount++;
                                 }
+
+                                elementCreationProgress.MeterProgress();
+                            }
+                            catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
+                            {
+                                ed.WriteMessage("\nOperation cancelled by user (ESC). Changes aborted.");
+                                tr.Abort();
+                                elementCreationProgress.Stop();
+                                return;
                             }
                             catch (System.Exception ex)
                             {
-                                ed.WriteMessage($"\nError processing element ID {data.Id}: {ex.Message}");
+                                //ed.WriteMessage($"\nWarning: Skipping element due to error: {ex.Message}");
+                                continue;
                             }
                         }
 
                         tr.Commit();
+                        ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
+                        ed.WriteMessage($"\nSuccessfully processed and created {processedCount} solids.");
                     }
-                    ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
-                    ed.WriteMessage($"\nSuccessfully processed and created {processedCount} solids.");
-
-                    //ed.WriteMessage("\nChanging workspace to '3D Modeling'...");
-                    //doc.SendStringToExecute("._WSCURRENT " + "3D Modeling" + "\n", false, false, true);
-
-                    //ed.WriteMessage("\nSetting view to SE Isometric...");
-                    //doc.SendStringToExecute("._-VPOINT " + "-1,-1,1" + "\n", false, false, true);
-
-                    //ed.WriteMessage("\nSetting visual style to Shaded...");
-                    //doc.SendStringToExecute("._VSCURRENT " + "shadedwithedges" + "\n", false, false, true);
-
-                    //ed.WriteMessage("\nZooming to extents.");
-                    //doc.SendStringToExecute("._ZOOM _EXTENTS" + "\n", false, false, true);
                 }
-                catch (System.Exception ex)
-                {
-                    ed.WriteMessage($"\nFATAL ERROR in Command Initialization: {ex.Message}\n{ex.StackTrace}");
-                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
+            }
+            finally
+            {
+                elementCreationProgress.Stop();
             }
         }
 

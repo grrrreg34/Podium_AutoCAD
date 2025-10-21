@@ -1,4 +1,6 @@
 ﻿using Newtonsoft.Json.Linq;
+using PodiumLogic.Data;
+using PodiumLogic.Mappers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,9 +9,49 @@ using System.Threading.Tasks;
 
 namespace PodiumLogic.Utils
 {
-    internal class JsonDataExtractor
+    public class JsonDataExtractor
     {
-        public static (List<string> parentIds, List<JToken> placementData) GetPlacementData(JObject data, string startId, int depth = 15)
+        public static IEnumerable<DetailedExtrusionData> GetMappedExtrusionData(string filePath)
+        {
+            if (!File.Exists(filePath))
+            {
+                return new List<DetailedExtrusionData>();
+            }
+
+            try
+            {
+                string jsonContent = File.ReadAllText(filePath);
+                JObject data = JObject.Parse(jsonContent);
+
+                if (data.TryGetValue("elements", out JToken elementsToken) && elementsToken.Type == JTokenType.Array)
+                {
+                    JArray elementsArray = (JArray)elementsToken;
+                    var finalExtrusionDataList = new List<DetailedExtrusionData>();
+
+                    foreach (JObject element in elementsArray.OfType<JObject>())
+                    {
+                        string geomType = element.SelectToken("geometry.primary.type")?.Value<string>();
+
+                        if (geomType != null && geomType.Equals("extrusion2d", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DetailedExtrusionData mappedData = GeometryMapper.MapDetailedExtrusion(data, element);
+
+                            if (mappedData != null)
+                            {
+                                finalExtrusionDataList.Add(mappedData);
+                            }
+                        }
+                    }
+                    return finalExtrusionDataList;
+                }
+            }
+            catch
+            {
+            }
+
+            return new List<DetailedExtrusionData>();
+        }
+        public static (List<string> parentIds, List<JToken> placementData) GetPlacementData(JObject data, string startId, int depth = 10)
         {
             var parentIds = new List<string>();
             var placementData = new List<JToken>();
@@ -18,11 +60,10 @@ namespace PodiumLogic.Utils
 
             JArray relationships = data.SelectToken("relationships") as JArray ?? new JArray();
             JArray elements = data.SelectToken("elements") as JArray ?? new JArray();
+            bool foundRelationship = false;
 
             for (int i = 0; i < depth; i++)
             {
-                bool foundRelationship = false;
-
                 foreach (JObject rel in relationships.OfType<JObject>())
                 {
                     if (rel.Value<string>("targetId") == currentId && rel.Value<string>("type") == "isDecomposedBy")
