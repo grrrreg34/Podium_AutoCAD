@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using PodiumLogic.Constants;
 
 namespace PodiumLogic.Processing
 {

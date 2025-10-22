@@ -1,6 +1,8 @@
-﻿using Newtonsoft.Json.Linq;
+﻿using Autodesk.AutoCAD.DatabaseServices;
+using Newtonsoft.Json.Linq;
 using PodiumLogic.Data;
 using PodiumLogic.Mappers;
+using PodiumLogic.Utils;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,6 +15,9 @@ namespace PodiumLogic.Utils
     {
         public static IEnumerable<DetailedExtrusionData> GetMappedExtrusionData(string filePath)
         {
+            Database db = HostApplicationServices.WorkingDatabase;
+            HashSet<string> existingIds = GeometryFilter.GetExistingElementIds(db);
+
             if (!File.Exists(filePath))
             {
                 return new List<DetailedExtrusionData>();
@@ -31,6 +36,15 @@ namespace PodiumLogic.Utils
                     foreach (JObject element in elementsArray.OfType<JObject>())
                     {
                         string geomType = element.SelectToken("geometry.primary.type")?.Value<string>();
+
+                        string elementId = element.SelectToken("id")?.Value<string>();
+                        if (!string.IsNullOrEmpty(elementId))
+                        {
+                            if (existingIds.Contains(elementId))
+                            {
+                                continue;
+                            }
+                        }
 
                         if (geomType != null && geomType.Equals("extrusion2d", StringComparison.OrdinalIgnoreCase))
                         {
