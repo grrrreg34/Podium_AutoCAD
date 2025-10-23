@@ -1,7 +1,9 @@
 ﻿using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
+using PodiumLogic.Constants;
 using PodiumLogic.Data;
 using System;
 using System.Collections.Generic;
@@ -13,6 +15,31 @@ namespace PodiumLogic.Utils
 {
     public class PropertyHelper
     {
+        public static void EnsureRegAppExists(Database db, Editor ed)
+        {
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                RegAppTable rat = (RegAppTable)tr.GetObject(db.RegAppTableId, OpenMode.ForRead);
+
+                if (!rat.Has(GlobalConstants.PODIUM_APP_NAME))
+                {
+                    try
+                    {
+                        rat.UpgradeOpen();
+                        RegAppTableRecord regApp = new RegAppTableRecord { Name = GlobalConstants.PODIUM_APP_NAME };
+                        rat.Add(regApp);
+                        tr.AddNewlyCreatedDBObject(regApp, true);
+                        tr.Commit();
+                    }
+                    catch (System.Exception ex)
+                    {
+                        ed.WriteMessage($"\nError ensuring RegApp exists: {ex.Message}");
+                        tr.Abort();
+                    }
+                }
+            }
+        }
+
         public static ObjectId CheckOrCreateLayer(Transaction tr, Database db, string layerName, Color color)
         {
             LayerTable lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);

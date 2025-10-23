@@ -11,7 +11,11 @@ namespace PodiumLogic.Mappers
 {
     internal class GeometryMapper
     {
-        public static DetailedExtrusionData MapDetailedExtrusion(JObject data, JObject element)
+        public static DetailedExtrusionData MapDetailedExtrusion(
+            JObject data,
+            JObject element,
+            ILookup<string, JObject> relationshipsByTargetId
+        )
         {
             try
             {
@@ -20,7 +24,7 @@ namespace PodiumLogic.Mappers
 
                 if (type != "distributionElement" && type != "corridor")
                 {
-                    if (GeometryFilter.ExcludePrototypeElements(element) && type != "corridor")
+                    if (FilterHelpers.ExcludePrototypeElements(element) && type != "corridor")
                     {
                         return null;
                     }
@@ -31,7 +35,11 @@ namespace PodiumLogic.Mappers
                     return null;
                 }
 
-                var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(data, elementId);
+                var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
+                    data,
+                    elementId,
+                    relationshipsByTargetId
+                );
 
                 if (placementDataList.Count == 0)
                 {
@@ -71,6 +79,38 @@ namespace PodiumLogic.Mappers
             {
                 return null;
             }
+        }
+
+        public static DetailedPolyline3dData MapDetailedPolylineExtrusion(
+            JObject data,
+            JObject element,
+            ILookup<string, JObject> relationshipsByTargetId)
+        {
+            string elementId = element.SelectToken("id")?.Value<string>();
+            if (string.IsNullOrEmpty(elementId)) return null;
+
+            var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
+                data,
+                elementId,
+                relationshipsByTargetId
+            );
+
+            JArray coordinates = JsonDataExtractor.GetPolylineCoords(element);
+            if (coordinates == null) return null;
+
+            var mappedData = new DetailedPolyline3dData
+            {
+                Id = elementId,
+                Type = element.SelectToken("type")?.Value<string>(),       
+                Nature = element.SelectToken("nature")?.Value<string>(),   
+                Name = element.SelectToken("name")?.Value<string>(),     
+                Coordinates = coordinates,                                   
+                                                                          
+                ParentIds = parentIds,
+                PlacementDataList = placementDataList
+            };
+
+            return mappedData;
         }
     }
 }

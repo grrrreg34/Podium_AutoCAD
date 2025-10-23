@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace PodiumLogic.Data
 {
-    public class DetailedExtrusionData
+    public class DetailedExtrusionData : IDrawableData
     {
         public string Id { get; set; }
         public string Type { get; set; }

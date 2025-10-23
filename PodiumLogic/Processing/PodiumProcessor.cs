@@ -83,9 +83,15 @@ namespace PodiumLogic.Processing
             return composedTransform;
         }
 
-        public static bool CreatePodiumElement(DetailedExtrusionData data, BlockTableRecord btr, Transaction tr, Database db)
+        public static bool CreatePodiumElement(
+            DetailedExtrusionData extrusionData,
+            JObject jsonData,                  
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
         {
-            List<Point3d> points = ConvertOuterLoopToPoints(data.OuterLoop)
+            List<Point3d> points = ConvertOuterLoopToPoints(extrusionData.OuterLoop)
                 .Select(p => new Point3d(p.X, p.Y, 0.0)) // Explicitly set Z=0 for planarity
                 .ToList();
 
@@ -119,31 +125,31 @@ namespace PodiumLogic.Processing
                     {
                         using (Solid3d solid = new Solid3d())
                         {
-                            Vector3d extrusionVector = Vector3d.ZAxis * (double)data.Depth;
+                            Vector3d extrusionVector = Vector3d.ZAxis * (double)extrusionData.Depth;
 
                             using (SweepOptions sweepOpts = new SweepOptions())
                             {
                                 solid.CreateExtrudedSolid(profileRegion, extrusionVector, sweepOpts);
                             }
 
-                            if (data.PlacementDataList != null && data.PlacementDataList.Any())
+                            if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
                             {
-                                Matrix3d finalTransform = CalculateCompositeMatrix(data.PlacementDataList);
+                                Matrix3d finalTransform = CalculateCompositeMatrix(extrusionData.PlacementDataList);
                                 solid.TransformBy(finalTransform);
                             }
 
                             Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 1);
-                            string layerName = "Podium_" + ((string)data.Type ?? "Default");
+                            string layerName = "Podium_" + ((string)extrusionData.Type ?? "Default");
 
                             ObjectId layerId = PropertyHelper.CheckOrCreateLayer(tr, db, layerName, layerColor);
                             solid.LayerId = layerId;
-                            string colorHex = data.Color ?? "#FFFFFF";
+                            string colorHex = extrusionData.Color ?? "#FFFFFF";
                             solid.Color = ColorHelper.HexToAcadColor(colorHex);
 
                             btr.AppendEntity(solid);
                             tr.AddNewlyCreatedDBObject(solid, true);
 
-                            ResultBuffer xdata = PropertyHelper.CreateXData(GlobalConstants.PODIUM_APP_NAME, data);
+                            ResultBuffer xdata = PropertyHelper.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusionData);
                             solid.XData = xdata;
 
                             return true;
@@ -157,6 +163,51 @@ namespace PodiumLogic.Processing
                     $"\nFATAL ERROR during Solid Creation: {ex.Message}. Skipping element.");
 
                 return false;
+            }
+        }
+
+        public static void DrawPolyline3dWithTransforms(
+            DetailedPolyline3dData polylineData,
+            JObject jsonData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            Matrix3d totalTransform = Matrix3d.Identity;
+            if (polylineData.PlacementDataList.Any())
+            {
+                totalTransform = CalculateCompositeMatrix(polylineData.PlacementDataList);
+            }
+
+            JArray jsonCoords = polylineData.Coordinates as JArray;
+
+            if (jsonCoords == null || !jsonCoords.Any())
+            {
+                return;
+            }
+
+            using (Polyline3d poly3d = new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(), true))
+            {
+                btr.AppendEntity(poly3d);
+                tr.AddNewlyCreatedDBObject(poly3d, true);
+
+                foreach (JObject coord in jsonCoords.OfType<JObject>())
+                {
+                    double x = coord.Value<double>("x");
+                    double y = coord.Value<double>("y");
+                    double z = coord.Value<double>("z");
+
+                    Point3d pt = new Point3d(x, y, z);
+
+                    pt = pt.TransformBy(totalTransform);
+
+                    using (PolylineVertex3d vertex = new PolylineVertex3d(pt))
+                    {
+                        poly3d.AppendVertex(vertex);
+                        tr.AddNewlyCreatedDBObject(vertex, true);
+                    }
+                }
             }
         }
     }

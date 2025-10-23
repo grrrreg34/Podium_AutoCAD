@@ -5,6 +5,7 @@ using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.Windows;
 using Microsoft.VisualBasic;
+using Newtonsoft.Json.Linq;
 using PodiumLogic.Constants;
 using PodiumLogic.Data;
 using PodiumLogic.Processing;
@@ -23,6 +24,7 @@ using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using ColorHelper = PodiumLogic.Utils.ColorHelper;
 using Constants = PodiumLogic.Constants;
 using PropertyHelper = PodiumLogic.Utils.PropertyHelper;
+using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
 [assembly: CommandClass(typeof(Podium_AutoCAD.Commands))]
 [assembly: ExtensionApplication(typeof(Podium_AutoCAD.Commands))]
@@ -179,32 +181,35 @@ namespace Podium_AutoCAD
             var db = doc.Database;
             var ed = doc.Editor;
 
-            ProgressMeter dataLoadProgress = new ProgressMeter();
-            ProgressMeter elementCreationProgress = new ProgressMeter();
-
             if (string.IsNullOrEmpty(Commands.SelectedJsonPath))
             {
                 ed.WriteMessage("\nError: No Json filepath has been set yet. Please run PODIUM_SETFILEPATH.");
                 return;
             }
 
-            List<DetailedExtrusionData> extrusionDataList;
+            ProgressMeter dataLoadProgress = new ProgressMeter();
+            List<IDrawableData> allDataToDraw = null;
+            JObject data = null; 
+
             try
             {
                 dataLoadProgress.Start("Reading and Mapping JSON Data...");
                 AcadApp.UpdateScreen();
-                extrusionDataList = JsonDataExtractor.GetMappedExtrusionData(Commands.SelectedJsonPath).ToList();
 
-                if (!extrusionDataList.Any())
+                allDataToDraw = JsonDataExtractor.GetMappedData(Commands.SelectedJsonPath).ToList();
+
+                if (!allDataToDraw.Any())
                 {
-                    ed.WriteMessage("\nNo extrusion data found in JSON file.");
+                    ed.WriteMessage("\nNo drawable elements found in JSON file (extrusions, polylines, etc.).");
                     return;
                 }
+
+                string jsonContent = System.IO.File.ReadAllText(Commands.SelectedJsonPath);
+                data = JObject.Parse(jsonContent);
             }
             catch (System.Exception ex)
             {
-                dataLoadProgress.Stop();
-                //ed.WriteMessage($"\nFATAL ERROR reading JSON data: {ex.Message}");
+                ed.WriteMessage($"\nFATAL ERROR during data mapping: {ex.Message}");
                 return;
             }
             finally
@@ -212,8 +217,9 @@ namespace Podium_AutoCAD
                 dataLoadProgress.Stop();
             }
 
-            int totalItems = extrusionDataList.Count;
-            int processedCount = 0;
+            ProgressMeter elementCreationProgress = new ProgressMeter();
+            int totalItems = allDataToDraw.Count;
+            int processedSolidsCount = 0;
 
             elementCreationProgress.Start("Creating AutoCAD Elements");
             elementCreationProgress.SetLimit(totalItems);
@@ -222,32 +228,27 @@ namespace Podium_AutoCAD
             {
                 using (DocumentLock docLock = doc.LockDocument())
                 {
-                    using (Transaction tr = db.TransactionManager.StartTransaction())
-                    {
-                        RegAppTable rat = (RegAppTable)tr.GetObject(db.RegAppTableId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead);
-                        if (!rat.Has(GlobalConstants.PODIUM_APP_NAME))
-                        {
-                            rat.UpgradeOpen();
-                            RegAppTableRecord regApp = new RegAppTableRecord();
-                            regApp.Name = GlobalConstants.PODIUM_APP_NAME;
-                            rat.Add(regApp);
-                            tr.AddNewlyCreatedDBObject(regApp, true);
-                        }
-                        tr.Commit();
-                    }
+                    PropertyHelper.EnsureRegAppExists(db, ed);
 
                     using (Transaction tr = db.TransactionManager.StartTransaction())
                     {
-                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, Autodesk.AutoCAD.DatabaseServices.OpenMode.ForRead);
-                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], Autodesk.AutoCAD.DatabaseServices.OpenMode.ForWrite);
+                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
 
-                        foreach (DetailedExtrusionData data in extrusionDataList)
+                        foreach (IDrawableData item in allDataToDraw)
                         {
                             try
                             {
-                                if (PodiumProcessor.CreatePodiumElement(data, btr, tr, db))
+                                if (item is DetailedExtrusionData extrusionData)
                                 {
-                                    processedCount++;
+                                    if (PodiumProcessor.CreatePodiumElement(extrusionData, data, btr, tr, db))
+                                    {
+                                        processedSolidsCount++;
+                                    }
+                                }
+                                else if (item is DetailedPolyline3dData polylineData)
+                                {
+                                    PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
                                 }
 
                                 elementCreationProgress.MeterProgress();
@@ -261,15 +262,16 @@ namespace Podium_AutoCAD
                             }
                             catch (System.Exception ex)
                             {
-                                //ed.WriteMessage($"\nWarning: Skipping element due to error: {ex.Message}");
+                                ed.WriteMessage($"\nWarning: Skipping element {item.Id} due to error: {ex.Message}");
                                 continue;
                             }
                         }
 
                         tr.Commit();
-                        ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
-                        ed.WriteMessage($"\nSuccessfully processed and created {processedCount} solids.");
                     }
+
+                    ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
+                    ed.WriteMessage($"\nSuccessfully created {processedSolidsCount} solids and {totalItems - processedSolidsCount} polylines.");
                 }
             }
             catch (System.Exception ex)
@@ -282,7 +284,6 @@ namespace Podium_AutoCAD
             }
         }
 
-        // --- Existing ACAD Windows Helper ---
         public class AcadWin32Window : System.Windows.Forms.IWin32Window
         {
             private readonly System.IntPtr _handle;

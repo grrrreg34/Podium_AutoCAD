@@ -9,7 +9,7 @@ using PodiumLogic.Constants;
 
 namespace PodiumLogic.Utils
 {
-    internal class GeometryFilter
+    public class FilterHelpers
     {
         public static bool ExcludePrototypeElements(JObject element)
         {
@@ -89,7 +89,7 @@ namespace PodiumLogic.Utils
             return existingIds;
         }
 
-        private static string ExtractElementIdFromXData(ResultBuffer rb)
+        public static string ExtractElementIdFromXData(ResultBuffer rb)
         {
             foreach (TypedValue tv in rb.AsArray())
             {
