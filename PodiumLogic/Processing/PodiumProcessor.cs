@@ -187,8 +187,14 @@ namespace PodiumLogic.Processing
                 return;
             }
 
+            string layerName = "Podium_Site_Boundary";
+            Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 1);
+            ObjectId layerId = PropertyHelper.CheckOrCreateLayer(tr, db, layerName, layerColor);
+
             using (Polyline3d poly3d = new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(), true))
             {
+                poly3d.LayerId = layerId;
+
                 btr.AppendEntity(poly3d);
                 tr.AddNewlyCreatedDBObject(poly3d, true);
 
