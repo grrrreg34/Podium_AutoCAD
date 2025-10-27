@@ -19,5 +19,6 @@ namespace PodiumLogic.Data
         public List<JToken> PlacementDataList { get; set; } = new List<JToken>();
         public double Depth { get; set; }
         public string ProductVariant { get; set; }
+        public JObject OriginalJObject { get; set; }
     }
 }

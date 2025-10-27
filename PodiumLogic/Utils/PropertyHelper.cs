@@ -138,6 +138,65 @@ namespace PodiumLogic.Utils
             return center;
         }
 
+        public static Point3d GetCentroidWCS(Polyline poly)
+        {
+            if (poly.NumberOfVertices == 0) return Point3d.Origin;
+
+            double sumX = 0, sumY = 0, sumZ = 0;
+            int count = poly.NumberOfVertices;
+
+            for (int i = 0; i < count; i++)
+            {
+                Point3d p = poly.GetPoint3dAt(i);
+                sumX += p.X;
+                sumY += p.Y;
+                sumZ += p.Z;
+            }
+
+            return new Point3d(sumX / count, sumY / count, sumZ / count);
+        }
+
+        public static void AttachOriginalPlacementData(
+            Polyline poly,
+            string elementId,
+            Point3d centerPoint,
+            Point3d p0Orig,
+            Point3d p1Orig
+        )
+        {
+            // 1. Start the ResultBuffer for the XData chain
+            using (ResultBuffer rb = new ResultBuffer())
+            {
+                // RegApp entry
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataRegAppName, GlobalConstants.PODIUM_APP_NAME));
+
+                // --- Element ID ---
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "ID"));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, elementId));
+
+                // --- Center Point (Translation Reference) ---
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "CENTER"));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPoint.X));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPoint.Y));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPoint.Z));
+
+                // --- P0 Point (Rotation/Scale Reference Start) ---
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "P0_ORIG"));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p0Orig.X));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p0Orig.Y));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p0Orig.Z));
+
+                // --- P1 Point (Rotation/Scale Reference End) ---
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "P1_ORIG"));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p1Orig.X));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p1Orig.Y));
+                rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p1Orig.Z));
+
+                // 2. Attach the XData to the entity (Polyline must be open for write)
+                poly.XData = rb;
+            }
+        }
+
         public static (string elementId, Point3d originalCenter) GetOriginalCenterData(Entity entity)
         {
             string elementId = null;

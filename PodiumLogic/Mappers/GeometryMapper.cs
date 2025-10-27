@@ -72,7 +72,8 @@ namespace PodiumLogic.Mappers
                     ProductVariant = productVariant,
 
                     ParentIds = parentIds,
-                    PlacementDataList = placementDataList
+                    PlacementDataList = placementDataList,
+                    OriginalJObject = element
                 };
             }
             catch

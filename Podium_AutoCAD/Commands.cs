@@ -31,6 +31,16 @@ using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
 namespace Podium_AutoCAD
 {
+    public enum GenerationMode
+    {
+        // Mode 1: Creates solids for all elements
+        Solid = 1,
+        // Mode 2: Create polylines for building sections only
+        PolylineOnly = 2
+    }
+
+    public delegate bool ElementFilter(IDrawableData item);
+
     // --------------------------------------------------------------------------
     // AUTHENTICATION LISTENER
     // --------------------------------------------------------------------------
@@ -151,7 +161,6 @@ namespace Podium_AutoCAD
             //});
         }
 
-
         [CommandMethod("PODIUM_SETFILEPATH")]
         public static void SetJsonFilePath()
         {
@@ -174,9 +183,8 @@ namespace Podium_AutoCAD
                 SelectedJsonPath = string.Empty;
             }
         }
-
-        [CommandMethod("PODIUM_GENERATEALLELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
-        public static void GenerateAllElements()
+        
+        private static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
@@ -188,23 +196,22 @@ namespace Podium_AutoCAD
                 return;
             }
 
+            ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
+            AcadApp.UpdateScreen();
+
             ProgressMeter dataLoadProgress = new ProgressMeter();
             List<IDrawableData> allDataToDraw = null;
-            JObject data = null; 
-
+            JObject data = null;
             try
             {
                 dataLoadProgress.Start("Reading and Mapping JSON Data...");
                 AcadApp.UpdateScreen();
-
                 allDataToDraw = JsonDataExtractor.GetMappedData(Commands.SelectedJsonPath).ToList();
-
                 if (!allDataToDraw.Any())
                 {
-                    ed.WriteMessage("\nNo drawable elements found in JSON file (extrusions, polylines, etc.).");
+                    ed.WriteMessage("\nNo drawable elements found in JSON file.");
                     return;
                 }
-
                 string jsonContent = System.IO.File.ReadAllText(Commands.SelectedJsonPath);
                 data = JObject.Parse(jsonContent);
             }
@@ -220,9 +227,11 @@ namespace Podium_AutoCAD
 
             ProgressMeter elementCreationProgress = new ProgressMeter();
             int totalItems = allDataToDraw.Count;
-            int processedSolidsCount = 0;
+            int processedCount = 0;
 
-            elementCreationProgress.Start("Creating AutoCAD Elements");
+            string entityType = mode == GenerationMode.Solid ? "Solids" : "Polylines";
+
+            elementCreationProgress.Start($"Creating AutoCAD {entityType}");
             elementCreationProgress.SetLimit(totalItems);
 
             try
@@ -238,21 +247,44 @@ namespace Podium_AutoCAD
 
                         foreach (IDrawableData item in allDataToDraw)
                         {
+                            if (!filter(item))
+                            {
+                                elementCreationProgress.MeterProgress();
+                                continue;
+                            }
+
                             try
                             {
+                                bool success = false;
+
                                 if (item is DetailedExtrusionData extrusionData)
                                 {
-                                    if (PodiumProcessor.CreatePodiumElement(extrusionData, data, btr, tr, db))
+                                    if (mode == GenerationMode.Solid)
                                     {
-                                        processedSolidsCount++;
+                                        if (PodiumProcessor.CreatePodiumElement(extrusionData, data, btr, tr, db)) { processedCount++; success = true; }
+                                    }
+                                    else if (mode == GenerationMode.PolylineOnly)
+                                    {
+                                        if (PodiumProcessor.CreateTrackingPolyline(extrusionData, data, btr, tr, db)) { processedCount++; success = true; }
                                     }
                                 }
                                 else if (item is DetailedPolyline3dData polylineData)
                                 {
-                                    PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                    //if (mode == GenerationMode.Solid)
+                                    //{
+                                        PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                    //}
                                 }
 
-                                elementCreationProgress.MeterProgress();
+                                if (success)
+                                {
+                                    ed.WriteMessage($"\nDEBUG: Element {item.Id} SUCCEEDED.");
+                                }
+                                else
+                                {
+                                    ed.WriteMessage($"\nDEBUG: Element {item.Id} FAILED silently (check inner logic).");
+                                }
+                                AcadApp.UpdateScreen();
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -266,13 +298,23 @@ namespace Podium_AutoCAD
                                 ed.WriteMessage($"\nWarning: Skipping element {item.Id} due to error: {ex.Message}");
                                 continue;
                             }
+                            finally
+                            {
+                                elementCreationProgress.MeterProgress();
+                            }
                         }
 
+                        ed.WriteMessage("\nDEBUG: Attempting Transaction Commit...");
+                        AcadApp.UpdateScreen();
+
                         tr.Commit();
+
+                        ed.WriteMessage("\nDEBUG: Transaction Committed successfully.");
+                        AcadApp.UpdateScreen();
                     }
 
                     ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
-                    ed.WriteMessage($"\nSuccessfully created {processedSolidsCount} solids and {totalItems - processedSolidsCount} polylines.");
+                    ed.WriteMessage($"\nSuccessfully created {processedCount} {entityType}.");
                 }
             }
             catch (System.Exception ex)
@@ -282,7 +324,20 @@ namespace Podium_AutoCAD
             finally
             {
                 elementCreationProgress.Stop();
+                AcadApp.UpdateScreen();
             }
+        }
+
+        [CommandMethod("PODIUM_GENERATEALLELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateAllElements()
+        {
+            GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
+        }
+
+        [CommandMethod("PODIUM_GENERATEPOLYLINES", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateTrackingPolylines()
+        {
+            GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
         }
 
         [CommandMethod("PODIUM", "PODIUM_MOVEDCHECK", CommandFlags.Modal)]

@@ -1,16 +1,69 @@
 ﻿using Autodesk.AutoCAD.DatabaseServices;
 using Newtonsoft.Json.Linq;
+using PodiumLogic.Constants;
+using PodiumLogic.Data;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using PodiumLogic.Constants;
 
 namespace PodiumLogic.Utils
 {
     public class FilterHelpers
     {
+        public static bool AllowAll(IDrawableData item) => true;
+
+        public static bool TrackingFilter(IDrawableData item)
+        {
+            if (item is DetailedPolyline3dData)
+            {
+                return true;
+            }
+
+            if (item is not DetailedExtrusionData extrusionData)
+            {
+                return false;
+            }
+
+            bool matchesTypeFilter = extrusionData.Type != null &&
+                                 extrusionData.Type.Equals("buildingSection", StringComparison.OrdinalIgnoreCase);
+
+            return matchesTypeFilter;
+        }
+        public static bool SolidCreationFilter(IDrawableData item)
+        {
+            if (item is not DetailedExtrusionData extrusionData)
+            {
+                return true;
+            }
+
+            if (extrusionData.OriginalJObject == null) return true;
+
+            string type = extrusionData.Type;
+            JObject element = extrusionData.OriginalJObject;
+
+            if (type == "podium" || type == "basement" || type == "storey" || type == "corridor")
+            {
+                return false;
+            }
+
+            if (type == "distributionZone")
+            {
+                return false;
+            }
+
+            if (type != "distributionElement" && type != "corridor")
+            {
+                if (FilterHelpers.ExcludePrototypeElements(element) && type != "corridor")
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public static bool ExcludePrototypeElements(JObject element)
         {
             string type = element.Value<string>("type");
@@ -18,21 +71,6 @@ namespace PodiumLogic.Utils
 
             if (!element.ContainsKey("prototype"))
             {
-                if (type == "podium" || type == "basement" || type == "storey" || type == "corridor")
-                {
-                    return false;
-                }
-
-                if (type == "buildingSection" || nature == "criteria")
-                {
-                    return true;
-                }
-
-                if (element.SelectToken("geometry.primary.style.value.opacity")?.Value<int>() == 0)
-                {
-                    return true;
-                }
-
                 string name = element.Value<string>("name")?.ToLower();
                 if (!string.IsNullOrEmpty(name) && name.Contains("prototype"))
                 {
