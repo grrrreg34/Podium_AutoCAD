@@ -2,6 +2,7 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using PodiumLogic.Constants;
 using PodiumLogic.Data;
@@ -15,6 +16,8 @@ namespace PodiumLogic.Utils
 {
     public class PropertyHelper
     {
+        public const string ORIG_CENTER_MARKER = "ORIG_CENTER";
+
         public static void EnsureRegAppExists(Database db, Editor ed)
         {
             using (Transaction tr = db.TransactionManager.StartTransaction())
@@ -82,8 +85,7 @@ namespace PodiumLogic.Utils
                 rat.DowngradeOpen();
             }
         }
-
-        public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data)
+        public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data, Point3d centerPointWCS)
         {
             string elementId = data.Id?.ToString() ?? "NoId";
             string name = data.Name?.ToString() ?? "NoName";
@@ -94,7 +96,76 @@ namespace PodiumLogic.Utils
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, "name: " + name)
             );
 
+
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "ORIG_CENTER"));
+
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPointWCS.X));
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPointWCS.Y));
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPointWCS.Z));
+
+            // ----------------------------------------
+
             return rb;
         }
+
+        public static Point3d GetCenterPointWCS(Entity entity)
+        {
+            Extents3d extents = entity.GeometricExtents;
+
+            Point3d center = new Point3d(
+                (extents.MinPoint.X + extents.MaxPoint.X) / 2.0,
+                (extents.MinPoint.Y + extents.MaxPoint.Y) / 2.0,
+                (extents.MinPoint.Z + extents.MaxPoint.Z) / 2.0
+            );
+
+            return center;
+        }
+
+        public static (string elementId, Point3d originalCenter) GetOriginalCenterData(Entity entity)
+        {
+            string elementId = null;
+            Point3d origin = Point3d.Origin;
+
+            ResultBuffer rb = entity.XData;
+            if (rb == null) return (null, origin);
+
+            var tvs = rb.AsArray().ToList();
+
+            if (tvs.Count > 1 && tvs[1].TypeCode == (int)DxfCode.ExtendedDataAsciiString && tvs[1].Value.ToString().StartsWith("elementId:"))
+            {
+                elementId = tvs[1].Value.ToString().Replace("elementId:", "").Trim();
+            }
+
+            int markerIndex = -1;
+            for (int i = 0; i < tvs.Count; i++)
+            {
+                if (tvs[i].TypeCode == (int)DxfCode.ExtendedDataAsciiString && tvs[i].Value.ToString() == ORIG_CENTER_MARKER)
+                {
+                    markerIndex = i;
+                    break;
+                }
+            }
+
+            if (markerIndex != -1 && tvs.Count >= markerIndex + 3)
+            {
+                int xCode = tvs[markerIndex + 1].TypeCode;
+                int yCode = tvs[markerIndex + 2].TypeCode;
+                int zCode = tvs[markerIndex + 3].TypeCode;
+
+                if (xCode == (int)DxfCode.ExtendedDataReal &&
+                    yCode == (int)DxfCode.ExtendedDataReal &&
+                    zCode == (int)DxfCode.ExtendedDataReal)
+                {
+                    double x = (double)tvs[markerIndex + 1].Value;
+                    double y = (double)tvs[markerIndex + 2].Value;
+                    double z = (double)tvs[markerIndex + 3].Value;
+
+                    return (elementId, new Point3d(x, y, z));
+                }
+            }
+
+            return (elementId, origin);
+        }
+
     }
 }

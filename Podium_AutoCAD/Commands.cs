@@ -72,6 +72,7 @@ namespace Podium_AutoCAD
         // Static fields for state management
         private static string _selectedJsonPath = string.Empty;
         private static string _bearerToken = string.Empty;
+        private const double PositionTolerance = 1e-4;
 
         public static string SelectedJsonPath
         {
@@ -281,6 +282,81 @@ namespace Podium_AutoCAD
             finally
             {
                 elementCreationProgress.Stop();
+            }
+        }
+
+        [CommandMethod("PODIUM", "PODIUM_MOVEDCHECK", CommandFlags.Modal)]
+        public static void MovedSolidPositions()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            var ed = doc.Editor;
+            var db = doc.Database;
+            int movedCount = 0;
+            int checkedCount = 0;
+
+            ed.WriteMessage("\n--- Starting Moved Element Check (Reporting X/Y Displacement) ---");
+
+            using (doc.LockDocument())
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+
+                foreach (ObjectId id in btr)
+                {
+                    if (id.ObjectClass.DxfName != "3DSOLID")
+                    {
+                        continue;
+                    }
+
+                    Entity entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
+
+                    try
+                    {
+                        // 1. Get Original Position from XData (We assume PropertyHelper is available)
+                        (string elementId, Point3d originalCenter) = PropertyHelper.GetOriginalCenterData(entity);
+
+                        if (string.IsNullOrEmpty(elementId))
+                        {
+                            continue;
+                        }
+                        checkedCount++;
+
+                        // 2. Get Current Position from the Bounding Box
+                        Point3d currentCenterWCS = PropertyHelper.GetCenterPointWCS(entity);
+
+                        // 3. Compare the two points
+                        Tolerance tolerance = new Tolerance(PositionTolerance, PositionTolerance);
+
+                        if (!originalCenter.IsEqualTo(currentCenterWCS, tolerance))
+                        {
+                            // --- Movement detected! Calculate displacement vector ---
+
+                            // The vector from the original point to the current point
+                            Vector3d displacement = originalCenter.GetVectorTo(currentCenterWCS);
+
+                            // Only report if the magnitude of displacement is greater than the tolerance
+                            // This handles cases where IsEqualTo might be fooled by rounding.
+                            if (displacement.Length > PositionTolerance)
+                            {
+                                movedCount++;
+                                ed.WriteMessage($"\n[MOVED] Element ID: {elementId}");
+                                ed.WriteMessage($"  X Displacement: {displacement.X:F4}"); // Report X component
+                                ed.WriteMessage($"  Y Displacement: {displacement.Y:F4}"); // Report Y component
+                                                                                           // ed.WriteMessage($"  Z Displacement: {displacement.Z:F4}"); // Z is available too
+                            }
+                        }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        ed.WriteMessage($"\nError checking entity {entity.Handle}: {ex.Message}");
+                    }
+                } // END foreach loop
+
+                // 4. Report Results
+                ed.WriteMessage($"\n--- Check Complete ---");
+                ed.WriteMessage($"\nTotal elements checked: {checkedCount}.");
+                ed.WriteMessage($"\nFound {movedCount} elements that have been moved.");
             }
         }
 

@@ -149,7 +149,9 @@ namespace PodiumLogic.Processing
                             btr.AppendEntity(solid);
                             tr.AddNewlyCreatedDBObject(solid, true);
 
-                            ResultBuffer xdata = PropertyHelper.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusionData);
+                            Point3d centerPoint = PropertyHelper.GetCenterPointWCS(solid);
+
+                            ResultBuffer xdata = PropertyHelper.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusionData, centerPoint);
                             solid.XData = xdata;
 
                             return true;
