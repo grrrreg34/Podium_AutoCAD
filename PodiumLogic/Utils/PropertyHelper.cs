@@ -85,7 +85,13 @@ namespace PodiumLogic.Utils
                 rat.DowngradeOpen();
             }
         }
-        public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data, Point3d centerPointWCS)
+        public static ResultBuffer CreateXData(
+            string appName,
+            DetailedExtrusionData data,
+            Point3d centerPointWCS,
+            Point3d p1WCS,
+            Point3d p2WCS
+        )
         {
             string elementId = data.Id?.ToString() ?? "NoId";
             string name = data.Name?.ToString() ?? "NoName";
@@ -103,9 +109,20 @@ namespace PodiumLogic.Utils
             rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPointWCS.Y));
             rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, centerPointWCS.Z));
 
-            // ----------------------------------------
+
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataAsciiString, "ORIG_P1_P2"));
+
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p1WCS.X));
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p1WCS.Y));
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p2WCS.X));
+            rb.Add(new TypedValue((int)DxfCode.ExtendedDataReal, p2WCS.Y));
 
             return rb;
+        }
+
+        public static (Point3d p1Local, Point3d p2Local) GetProfilePoints(Region profileRegion)
+        {
+            return (new Point3d(1.0, 0.0, 0.0), new Point3d(0.0, 1.0, 0.0));
         }
 
         public static Point3d GetCenterPointWCS(Entity entity)

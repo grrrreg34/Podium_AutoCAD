@@ -131,12 +131,16 @@ namespace PodiumLogic.Processing
                             {
                                 solid.CreateExtrudedSolid(profileRegion, extrusionVector, sweepOpts);
                             }
+                            (Point3d p1Local, Point3d p2Local) = PropertyHelper.GetProfilePoints(profileRegion);
 
+                            Matrix3d finalTransform = Matrix3d.Identity;
                             if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
                             {
-                                Matrix3d finalTransform = CalculateCompositeMatrix(extrusionData.PlacementDataList);
+                                finalTransform = CalculateCompositeMatrix(extrusionData.PlacementDataList);
                                 solid.TransformBy(finalTransform);
                             }
+                            Point3d p1WCS = p1Local.TransformBy(finalTransform);
+                            Point3d p2WCS = p2Local.TransformBy(finalTransform);
 
                             Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 1);
                             string layerName = "Podium_" + ((string)extrusionData.Type ?? "Default");
@@ -151,7 +155,13 @@ namespace PodiumLogic.Processing
 
                             Point3d centerPoint = PropertyHelper.GetCenterPointWCS(solid);
 
-                            ResultBuffer xdata = PropertyHelper.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusionData, centerPoint);
+                            ResultBuffer xdata = PropertyHelper.CreateXData(
+                                GlobalConstants.PODIUM_APP_NAME,
+                                extrusionData,
+                                centerPoint,
+                                p1WCS,
+                                p2WCS
+                            );
                             solid.XData = xdata;
 
                             return true;
