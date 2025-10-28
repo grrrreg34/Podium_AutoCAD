@@ -1,29 +1,12 @@
 ﻿using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
-using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
-using Autodesk.Windows;
-using Microsoft.VisualBasic;
 using Newtonsoft.Json.Linq;
-using PodiumLogic.Constants;
 using PodiumLogic.Data;
 using PodiumLogic.Processing;
 using PodiumLogic.Utils;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Linq;
-using System.Net;
-using System.Threading.Tasks;
-using System.Web;
-using System.Windows.Forms;
-using System.Windows.Media.Imaging;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
-using ColorHelper = PodiumLogic.Utils.ColorHelper;
-using Constants = PodiumLogic.Constants;
-using PropertyHelper = PodiumLogic.Utils.PropertyHelper;
 using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
 [assembly: CommandClass(typeof(Podium_AutoCAD.Commands))]
@@ -41,42 +24,6 @@ namespace Podium_AutoCAD
 
     public delegate bool ElementFilter(IDrawableData item);
 
-    // --------------------------------------------------------------------------
-    // AUTHENTICATION LISTENER
-    // --------------------------------------------------------------------------
-    public static class AuthListener
-    {
-        public const string RedirectUrl = "http://localhost:54321/callback/";
-
-        public static async Task<string> StartListenerAndGetTokenAsync()
-        {
-            var listener = new HttpListener();
-            listener.Prefixes.Add(RedirectUrl);
-            listener.Start();
-
-            var context = await listener.GetContextAsync();
-
-            // Send simple response to close browser tab
-            var response = context.Response;
-            string responseString = "<html><body>Login successful. You may close this window.</body></html>";
-            byte[] buffer = System.Text.Encoding.UTF8.GetBytes(responseString);
-            response.ContentLength64 = buffer.Length;
-            response.OutputStream.Write(buffer, 0, buffer.Length);
-            response.OutputStream.Close();
-
-            listener.Stop();
-
-            // Extract the token
-            var query = System.Web.HttpUtility.ParseQueryString(context.Request.Url.Query);
-            string token = query.Get("token");
-
-            return token;
-        }
-    }
-
-    // --------------------------------------------------------------------------
-    // SETUP AND COMMANDS
-    // --------------------------------------------------------------------------
     public class Commands : IExtensionApplication
     {
         // Static fields for state management
@@ -118,47 +65,6 @@ namespace Podium_AutoCAD
         public static void HidePodiumPanelCommand()
         {
             PodiumPalette.Instance.Visible = false;
-        }
-
-        [CommandMethod("PODIUM_LOGIN", CommandFlags.Modal)]
-        public static void PodiumLoginCommand()
-        {
-            var doc = AcadApp.DocumentManager.MdiActiveDocument;
-            var ed = doc.Editor;
-
-            // Use RunAsync to safely execute asynchronous network code
-            // Assumes AcApSrv.dll is referenced (or a NuGet package providing RunAsync)
-            //doc.RunAsync(async () =>
-            //{
-            //    try
-            //    {
-            //        ed.WriteMessage("\nStarting web login process. Please check your browser...");
-
-            //        // 1. Start the listener in the background
-            //        var listenerTask = AuthListener.StartListenerAndGetTokenAsync();
-
-            //        // 2. Launch the browser (using a generic URL for now)
-            //        string loginUrl = $"https://your.webtool.com/login?redirect_uri={AuthListener.RedirectUrl}";
-            //        Process.Start(loginUrl);
-
-            //        // 3. Wait for the token
-            //        string token = await listenerTask;
-
-            //        if (!string.IsNullOrEmpty(token))
-            //        {
-            //            BearerToken = token; // Store the token
-            //            ed.WriteMessage("\nLogin successful. Bearer Token acquired.");
-            //        }
-            //        else
-            //        {
-            //            ed.WriteMessage("\nLogin failed or token not received.");
-            //        }
-            //    }
-            //    catch (System.Exception ex)
-            //    {
-            //        ed.WriteMessage($"\nLogin error: {ex.Message}");
-            //    }
-            //});
         }
 
         [CommandMethod("PODIUM_SETFILEPATH")]
@@ -270,10 +176,10 @@ namespace Podium_AutoCAD
                                 }
                                 else if (item is DetailedPolyline3dData polylineData)
                                 {
-                                    //if (mode == GenerationMode.Solid)
-                                    //{
+                                    if (mode != GenerationMode.Solid)
+                                    {
                                         PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
-                                    //}
+                                    }
                                 }
 
                                 if (success)
@@ -334,84 +240,108 @@ namespace Podium_AutoCAD
             GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
         }
 
-        [CommandMethod("PODIUM_GENERATEPOLYLINES", CommandFlags.Modal | CommandFlags.Session)]
+        [CommandMethod("PODIUM_GENERATEBUILDINGSECTIONS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateTrackingPolylines()
         {
             GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
         }
 
-        [CommandMethod("PODIUM", "PODIUM_MOVEDCHECK", CommandFlags.Modal)]
-        public static void MovedSolidPositions()
+        [CommandMethod("PODIUM_CHECKPLACEMENT", CommandFlags.Modal)]
+        public static void CheckPlacement()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
-            var ed = doc.Editor;
             var db = doc.Database;
-            int movedCount = 0;
-            int checkedCount = 0;
+            var ed = doc.Editor;
+            int changedCount = 0;
 
-            ed.WriteMessage("\n--- Starting Moved Element Check (Reporting X/Y Displacement) ---");
+            ed.WriteMessage("\n--- Starting Placement Check ---");
 
-            using (doc.LockDocument())
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+            try
             {
-                BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
-
-                foreach (ObjectId id in btr)
+                // 1. Acquire the Document Lock
+                using (DocumentLock docLock = doc.LockDocument())
                 {
-                    if (id.ObjectClass.DxfName != "3DSOLID")
+                    // 2. Start a Transaction (Read/Write is needed to check entity properties)
+                    using (Transaction tr = db.TransactionManager.StartTransaction())
                     {
-                        continue;
-                    }
+                        // Get Model Space for Read (we may need to open entities for Write later)
+                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
 
-                    Entity entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
-
-                    try
-                    {
-                        // 1. Get Original Position from XData (We assume PropertyHelper is available)
-                        (string elementId, Point3d originalCenter) = PropertyHelper.GetOriginalCenterData(entity);
-
-                        if (string.IsNullOrEmpty(elementId))
+                        // 3. Iterate through all entities in Model Space
+                        foreach (ObjectId objId in btr)
                         {
-                            continue;
-                        }
-                        checkedCount++;
+                            if (objId.ObjectClass.Name != "AcDbPolyline")
+                                continue;
 
-                        // 2. Get Current Position from the Bounding Box
-                        Point3d currentCenterWCS = PropertyHelper.GetCenterPointWCS(entity);
+                            // Open the Polyline for Read
+                            Polyline poly = tr.GetObject(objId, OpenMode.ForRead) as Polyline;
+                            if (poly == null) continue;
 
-                        // 3. Compare the two points
-                        Tolerance tolerance = new Tolerance(PositionTolerance, PositionTolerance);
+                            // 4. Retrieve Original Placement Data (from XData)
+                            OriginalPlacementData originalData = PolylineHelpers.GetOriginalPlacementData(poly, tr);
 
-                        if (!originalCenter.IsEqualTo(currentCenterWCS, tolerance))
-                        {
-                            // --- Movement detected! Calculate displacement vector ---
+                            if (!originalData.IsValid) continue;
+                            Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
+                            Point3d currentP0 = poly.GetPoint3dAt(0);
+                            Point3d currentP1 = poly.GetPoint3dAt(1);
 
-                            // The vector from the original point to the current point
-                            Vector3d displacement = originalCenter.GetVectorTo(currentCenterWCS);
-
-                            // Only report if the magnitude of displacement is greater than the tolerance
-                            // This handles cases where IsEqualTo might be fooled by rounding.
-                            if (displacement.Length > PositionTolerance)
+                            // 5. Compare Current Placement to Original XData
+                            if (PolylineHelpers.HasPlacementChanged(poly, originalData))
                             {
-                                movedCount++;
-                                ed.WriteMessage($"\n[MOVED] Element ID: {elementId}");
-                                ed.WriteMessage($"  X Displacement: {displacement.X:F4}"); // Report X component
-                                ed.WriteMessage($"  Y Displacement: {displacement.Y:F4}"); // Report Y component
-                                                                                           // ed.WriteMessage($"  Z Displacement: {displacement.Z:F4}"); // Z is available too
+                                // Placement has changed!
+                                changedCount++;
+
+                                // =========================================================
+                                // 1. CALCULATE DELTAS
+                                // =========================================================
+
+                                // A. Translation Delta (Difference vector)
+                                Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
+
+                                // B. Rotation Delta (Angle difference)
+                                Vector3d originalVector = originalData.P1.GetVectorTo(originalData.P0);
+                                Vector3d currentVector = currentP1.GetVectorTo(currentP0);
+                                double rotationDelta = currentVector.GetAngleTo(originalVector); // Angle in radians
+                                double rotationDeltaDeg = rotationDelta * (180.0 / System.Math.PI); // Angle in degrees
+
+                                // C. Scale Delta (Length difference)
+                                double lengthOriginal = originalVector.Length;
+                                double lengthCurrent = currentVector.Length;
+                                double scaleDelta = lengthCurrent - lengthOriginal;
+
+                                // =========================================================
+                                // 2. LOG DELTAS
+                                // =========================================================
+
+                                ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
+
+                                // Log Translation
+                                ed.WriteMessage($"\n  TRANSLATION DELTA (X, Y, Z): ({translationDelta.X:F6}, {translationDelta.Y:F6}, {translationDelta.Z:F6})");
+
+                                // Log Rotation
+                                ed.WriteMessage($"\n  ROTATION DELTA (Degrees): {rotationDeltaDeg:F4}");
+
+                                // Log Scale
+                                ed.WriteMessage($"\n  SCALE DELTA (Length Change): {scaleDelta:F6}");
+
+                                poly.UpgradeOpen();
+                                poly.Color = ColorHelper.HexToAcadColor("#FF0000");
+                                poly.DowngradeOpen();
                             }
                         }
-                    }
-                    catch (System.Exception ex)
-                    {
-                        ed.WriteMessage($"\nError checking entity {entity.Handle}: {ex.Message}");
-                    }
-                } // END foreach loop
 
-                // 4. Report Results
-                ed.WriteMessage($"\n--- Check Complete ---");
-                ed.WriteMessage($"\nTotal elements checked: {checkedCount}.");
-                ed.WriteMessage($"\nFound {movedCount} elements that have been moved.");
+                        tr.Commit();
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\nFATAL ERROR during placement check: {ex.Message}");
+            }
+            finally
+            {
+                ed.WriteMessage($"\n--- Finished Placement Check: Found {changedCount} changed elements. ---");
             }
         }
 

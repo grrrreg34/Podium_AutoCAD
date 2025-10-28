@@ -232,7 +232,7 @@ namespace PodiumLogic.Processing
 
                     ObjectId layerId = PropertyHelper.CheckOrCreateLayer(tr, db, layerName, layerColor);
                     poly.LayerId = layerId;
-                    poly.Color = ColorHelper.HexToAcadColor("#FF69B4");
+                    poly.Color = ColorHelper.HexToAcadColor("#32CD32");
 
                     // 4. Add to Database
                     btr.AppendEntity(poly);
@@ -243,9 +243,9 @@ namespace PodiumLogic.Processing
 
                     Point3d p0Orig = poly.GetPoint3dAt(0);
                     Point3d p1Orig = poly.GetPoint3dAt(1);
-                    Point3d centerPoint = PropertyHelper.GetCentroidWCS(poly);
+                    Point3d centerPoint = PolylineHelpers.GetCentroidWCS(poly);
 
-                    PropertyHelper.AttachOriginalPlacementData(poly, elementId, centerPoint, p0Orig, p1Orig);
+                    PolylineHelpers.AttachOriginalPlacementData(poly, elementId, centerPoint, p0Orig, p1Orig);
 
                     return true;
                 }
@@ -280,7 +280,7 @@ namespace PodiumLogic.Processing
             }
 
             string layerName = "Podium_Site_Boundary";
-            Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 1);
+            Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 2);
             ObjectId layerId = PropertyHelper.CheckOrCreateLayer(tr, db, layerName, layerColor);
 
             using (Polyline3d poly3d = new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(), true))

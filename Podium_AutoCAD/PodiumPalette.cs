@@ -51,15 +51,6 @@ namespace Podium_AutoCAD
                 mouseOverTrigger.Setters.Add(new Setter(System.Windows.Controls.Button.BorderBrushProperty, Brushes.LightGray));
                 buttonStyle.Triggers.Add(mouseOverTrigger);
 
-                System.Windows.Controls.Button loginButton = new System.Windows.Controls.Button
-                {
-                    Content = "Podium Login",
-                    Height = 30,
-                    Margin = new System.Windows.Thickness(5),
-                    Style = buttonStyle
-                };
-                //getJsonButton.Click += (sender, e) => Commands.LoadJson();
-
                 System.Windows.Controls.Button setFilePathButton = new System.Windows.Controls.Button
                 {
                     Content = "Set Podium JSON Filepath",
@@ -69,9 +60,18 @@ namespace Podium_AutoCAD
                 };
                 setFilePathButton.Click += (sender, e) => Commands.SetJsonFilePath();
 
+                System.Windows.Controls.Button generateBuildingSectionsButton = new System.Windows.Controls.Button
+                {
+                    Content = "Generate Building & Site Polylines",
+                    Height = 30,
+                    Margin = new System.Windows.Thickness(5),
+                    Style = buttonStyle
+                };
+                generateBuildingSectionsButton.Click += (sender, e) => Commands.GenerateTrackingPolylines();
+
                 System.Windows.Controls.Button generateAllElementsButton = new System.Windows.Controls.Button
                 {
-                    Content = "Generate All Elements",
+                    Content = "Generate Elements as 3D Solids",
                     Height = 30,
                     Margin = new System.Windows.Thickness(5),
                     Style = buttonStyle
@@ -106,8 +106,8 @@ namespace Podium_AutoCAD
 
                 gridContainer.Children.Add(containerBorder);
 
-                panel.Children.Add(loginButton);
                 panel.Children.Add(setFilePathButton);
+                panel.Children.Add(generateBuildingSectionsButton);
                 panel.Children.Add(generateAllElementsButton);
 
                 this.AddVisual("Podium Tools", gridContainer);

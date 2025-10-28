@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace PodiumLogic.Utils
@@ -41,9 +42,15 @@ namespace PodiumLogic.Utils
             if (extrusionData.OriginalJObject == null) return true;
 
             string type = extrusionData.Type;
+            string nature = extrusionData.Nature;
             JObject element = extrusionData.OriginalJObject;
 
             if (type == "podium" || type == "basement" || type == "storey" || type == "corridor")
+            {
+                return false;
+            }
+
+            if (type == "buildingSection" || nature == "criteria")
             {
                 return false;
             }

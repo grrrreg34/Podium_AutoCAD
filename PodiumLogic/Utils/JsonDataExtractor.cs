@@ -88,7 +88,6 @@ namespace PodiumLogic.Utils
             return new List<IDrawableData>();
         }
 
-
         public static (List<string> parentIds, List<JToken> placementData) GetPlacementData(
             JObject data,
             string startId,
