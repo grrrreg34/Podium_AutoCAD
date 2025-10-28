@@ -13,6 +13,55 @@ namespace PodiumLogic.Utils
 {
     public class FilterHelpers
     {
+        private static readonly List<string> ExcludedElementTypes = new List<string>
+        {
+            "Zone",
+            "Room",
+            "Podium",
+            "Basement",
+            "buildingSection",
+            "cluster",
+            "core",
+            "flooring"
+        };
+
+        public static bool IsTypeExcluded(string type)
+        {
+            return ExcludedElementTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static bool SolidCreationFilter(IDrawableData item)
+        {
+            if (item is not DetailedExtrusionData extrusionData)
+            {
+                return false;
+            }
+
+            //if (extrusionData.OriginalJObject == null) return true;
+
+            string type = extrusionData.Type;
+            string nature = extrusionData.Nature;
+            string name = extrusionData.Name;
+            JObject element = extrusionData.OriginalJObject;
+
+            if (nature != "spatial" & nature != "structural" & nature != "services")
+            {
+                return false;
+            }
+
+            if (name.Contains("Ramp Storey"))
+            {
+                return false;
+            }
+
+            if (IsTypeExcluded(type))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         public static bool AllowAll(IDrawableData item) => true;
 
         public static bool TrackingFilter(IDrawableData item)
@@ -31,44 +80,6 @@ namespace PodiumLogic.Utils
                                  extrusionData.Type.Equals("buildingSection", StringComparison.OrdinalIgnoreCase);
 
             return matchesTypeFilter;
-        }
-        public static bool SolidCreationFilter(IDrawableData item)
-        {
-            if (item is not DetailedExtrusionData extrusionData)
-            {
-                return true;
-            }
-
-            if (extrusionData.OriginalJObject == null) return true;
-
-            string type = extrusionData.Type;
-            string nature = extrusionData.Nature;
-            JObject element = extrusionData.OriginalJObject;
-
-            if (type == "podium" || type == "basement" || type == "storey" || type == "corridor")
-            {
-                return false;
-            }
-
-            if (type == "buildingSection" || nature == "criteria")
-            {
-                return false;
-            }
-
-            if (type == "distributionZone")
-            {
-                return false;
-            }
-
-            if (type != "distributionElement" && type != "corridor")
-            {
-                if (FilterHelpers.ExcludePrototypeElements(element) && type != "corridor")
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         public static bool ExcludePrototypeElements(JObject element)

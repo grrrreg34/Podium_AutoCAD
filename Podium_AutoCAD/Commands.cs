@@ -182,15 +182,15 @@ namespace Podium_AutoCAD
                                     }
                                 }
 
-                                if (success)
-                                {
-                                    ed.WriteMessage($"\nDEBUG: Element {item.Id} SUCCEEDED.");
-                                }
-                                else
-                                {
-                                    ed.WriteMessage($"\nDEBUG: Element {item.Id} FAILED silently (check inner logic).");
-                                }
-                                AcadApp.UpdateScreen();
+                                //if (success)
+                                //{
+                                //    ed.WriteMessage($"\nDEBUG: Element {item.Id} SUCCEEDED.");
+                                //}
+                                //else
+                                //{
+                                //    ed.WriteMessage($"\nDEBUG: Element {item.Id} FAILED silently (check inner logic).");
+                                //}
+                                //AcadApp.UpdateScreen();
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -201,7 +201,7 @@ namespace Podium_AutoCAD
                             }
                             catch (System.Exception ex)
                             {
-                                ed.WriteMessage($"\nWarning: Skipping element {item.Id} due to error: {ex.Message}");
+                                //ed.WriteMessage($"\nWarning: Skipping element {item.Id} due to error: {ex.Message}");
                                 continue;
                             }
                             finally
@@ -210,13 +210,13 @@ namespace Podium_AutoCAD
                             }
                         }
 
-                        ed.WriteMessage("\nDEBUG: Attempting Transaction Commit...");
-                        AcadApp.UpdateScreen();
+                        //ed.WriteMessage("\nDEBUG: Attempting Transaction Commit...");
+                        //AcadApp.UpdateScreen();
 
                         tr.Commit();
 
-                        ed.WriteMessage("\nDEBUG: Transaction Committed successfully.");
-                        AcadApp.UpdateScreen();
+                        //ed.WriteMessage("\nDEBUG: Transaction Committed successfully.");
+                        //AcadApp.UpdateScreen();
                     }
 
                     ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
@@ -230,7 +230,7 @@ namespace Podium_AutoCAD
             finally
             {
                 elementCreationProgress.Stop();
-                AcadApp.UpdateScreen();
+                //AcadApp.UpdateScreen();
             }
         }
 
