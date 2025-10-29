@@ -176,7 +176,7 @@ namespace PodiumLogic.Processing
         {
             var ed = AcadApp.DocumentManager.MdiActiveDocument.Editor;
 
-            if (extrusionData == null)
+            if (extrusionData == null || extrusionData.OuterLoop == null)
             {
                 ed.WriteMessage($"\nDEBUG FAIL: {extrusionData?.Id ?? "Unknown"} - Null Extrusion Data.");
                 return false;

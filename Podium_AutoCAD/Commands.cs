@@ -3,9 +3,12 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
+using System;
+using System.IO;
 using PodiumLogic.Data;
 using PodiumLogic.Processing;
 using PodiumLogic.Utils;
+using static Podium_AutoCAD.JsonHelper;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
@@ -89,18 +92,12 @@ namespace Podium_AutoCAD
                 SelectedJsonPath = string.Empty;
             }
         }
-        
+
         private static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
             var ed = doc.Editor;
-
-            if (string.IsNullOrEmpty(Commands.SelectedJsonPath))
-            {
-                ed.WriteMessage("\nError: No Json filepath has been set yet. Please run PODIUM_SETFILEPATH.");
-                return;
-            }
 
             ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
             AcadApp.UpdateScreen();
@@ -108,18 +105,25 @@ namespace Podium_AutoCAD
             ProgressMeter dataLoadProgress = new ProgressMeter();
             List<IDrawableData> allDataToDraw = null;
             JObject data = null;
+
             try
             {
                 dataLoadProgress.Start("Reading and Mapping JSON Data...");
                 AcadApp.UpdateScreen();
-                allDataToDraw = JsonDataExtractor.GetMappedData(Commands.SelectedJsonPath).ToList();
+
+                data = JsonDataLoader.LoadRootJson(ed);
+                if (data == null)
+                {
+                    return;
+                }
+
+                allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
+
                 if (!allDataToDraw.Any())
                 {
                     ed.WriteMessage("\nNo drawable elements found in JSON file.");
                     return;
                 }
-                string jsonContent = System.IO.File.ReadAllText(Commands.SelectedJsonPath);
-                data = JObject.Parse(jsonContent);
             }
             catch (System.Exception ex)
             {
@@ -254,94 +258,113 @@ namespace Podium_AutoCAD
             var ed = doc.Editor;
             int changedCount = 0;
 
-            ed.WriteMessage("\n--- Starting Placement Check ---");
+            ed.WriteMessage("\n--- Starting Placement Check & JSON Update ---");
 
-            try
+            // 1. LOAD JSON using the shared loader
+            JObject jsonRoot = JsonDataLoader.LoadRootJson(ed);
+            if (jsonRoot == null) return;
+
+            using (DocumentLock docLock = doc.LockDocument())
+            using (Transaction tr = db.TransactionManager.StartTransaction())
             {
-                // 1. Acquire the Document Lock
-                using (DocumentLock docLock = doc.LockDocument())
+                BlockTable bt = tr.GetObject(db.BlockTableId, OpenMode.ForRead) as BlockTable;
+                BlockTableRecord btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead) as BlockTableRecord;
+
+                foreach (ObjectId objId in btr)
                 {
-                    // 2. Start a Transaction (Read/Write is needed to check entity properties)
-                    using (Transaction tr = db.TransactionManager.StartTransaction())
+                    if (objId.ObjectClass.Name != "AcDbPolyline") continue;
+
+                    Polyline poly = null;
+                    try
                     {
-                        // Get Model Space for Read (we may need to open entities for Write later)
-                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                        poly = tr.GetObject(objId, OpenMode.ForRead) as Polyline;
+                        if (poly == null || poly.NumberOfVertices < 2) continue;
 
-                        // 3. Iterate through all entities in Model Space
-                        foreach (ObjectId objId in btr)
+                        // 2. RETRIEVE ORIGINAL DATA (from XData)
+                        OriginalPlacementData originalData = PolylineHelpers.GetOriginalPlacementData(poly, tr);
+                        if (!originalData.IsValid) continue;
+
+                        // 3. CALCULATE CURRENT VALUES
+                        Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
+                        Point3d currentP0 = poly.GetPoint3dAt(0);
+                        Point3d currentP1 = poly.GetPoint3dAt(1);
+
+                        // 4. CHECK FOR CHANGE
+                        if (PolylineHelpers.HasPlacementChanged(poly, originalData))
                         {
-                            if (objId.ObjectClass.Name != "AcDbPolyline")
-                                continue;
+                            changedCount++;
 
-                            // Open the Polyline for Read
-                            Polyline poly = tr.GetObject(objId, OpenMode.ForRead) as Polyline;
-                            if (poly == null) continue;
+                            // 5. CALCULATE ALL DELTAS (Translation, Rotation, Scale)
 
-                            // 4. Retrieve Original Placement Data (from XData)
-                            OriginalPlacementData originalData = PolylineHelpers.GetOriginalPlacementData(poly, tr);
+                            // A. Translation Delta (Vector difference)
+                            //Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
+                            Vector3d translationDelta = originalData.P0.GetVectorTo(currentP0);
 
-                            if (!originalData.IsValid) continue;
-                            Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
-                            Point3d currentP0 = poly.GetPoint3dAt(0);
-                            Point3d currentP1 = poly.GetPoint3dAt(1);
+                            // B. Orientation Vectors (for Rotation and Scale)
+                            Vector3d originalVector = originalData.P1.GetVectorTo(originalData.P0);
+                            Vector3d currentVector = currentP1.GetVectorTo(currentP0);
 
-                            // 5. Compare Current Placement to Original XData
-                            if (PolylineHelpers.HasPlacementChanged(poly, originalData))
+                            // C. Rotation Delta (Angle change in Radians)
+                            double rotationDeltaRad = currentVector.GetAngleTo(originalVector);
+
+                            // D. Scale Factor (Length ratio)
+                            double lengthOriginal = originalVector.Length;
+                            double lengthCurrent = currentVector.Length;
+                            double scaleFactor = (lengthOriginal != 0) ? (lengthCurrent / lengthOriginal) : 1.0;
+
+                            // 6. LOG CHANGES 
+                            ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
+                            ed.WriteMessage($"\n  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}, Z:{originalData.Center.Z:F3}");
+                            ed.WriteMessage($"  Center (CURRENT):  X:{currentCenter.X:F3}, Y:{currentCenter.Y:F3}, Z:{currentCenter.Z:F3}");
+                            ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
+                            ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
+                            ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
+
+                            // 7. UPDATE THE IN-MEMORY JSON COPY
+                            // Passes all three deltas to the helper method
+                            bool jsonUpdated = JsonHelper.UpdateElementPlacementInJson(
+                                ref jsonRoot,
+                                originalData.Id,
+                                translationDelta,
+                                rotationDeltaRad,
+                                scaleFactor,
+                                ed
+                            );
+
+                            if (jsonUpdated)
                             {
-                                // Placement has changed!
-                                changedCount++;
-
-                                // =========================================================
-                                // 1. CALCULATE DELTAS
-                                // =========================================================
-
-                                // A. Translation Delta (Difference vector)
-                                Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
-
-                                // B. Rotation Delta (Angle difference)
-                                Vector3d originalVector = originalData.P1.GetVectorTo(originalData.P0);
-                                Vector3d currentVector = currentP1.GetVectorTo(currentP0);
-                                double rotationDelta = currentVector.GetAngleTo(originalVector); // Angle in radians
-                                double rotationDeltaDeg = rotationDelta * (180.0 / System.Math.PI); // Angle in degrees
-
-                                // C. Scale Delta (Length difference)
-                                double lengthOriginal = originalVector.Length;
-                                double lengthCurrent = currentVector.Length;
-                                double scaleDelta = lengthCurrent - lengthOriginal;
-
-                                // =========================================================
-                                // 2. LOG DELTAS
-                                // =========================================================
-
-                                ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
-
-                                // Log Translation
-                                ed.WriteMessage($"\n  TRANSLATION DELTA (X, Y, Z): ({translationDelta.X:F6}, {translationDelta.Y:F6}, {translationDelta.Z:F6})");
-
-                                // Log Rotation
-                                ed.WriteMessage($"\n  ROTATION DELTA (Degrees): {rotationDeltaDeg:F4}");
-
-                                // Log Scale
-                                ed.WriteMessage($"\n  SCALE DELTA (Length Change): {scaleDelta:F6}");
-
-                                poly.UpgradeOpen();
-                                poly.Color = ColorHelper.HexToAcadColor("#FF0000");
-                                poly.DowngradeOpen();
+                                ed.WriteMessage($"  -> JSON Placement successfully updated for {originalData.Id}.");
                             }
-                        }
+                            else
+                            {
+                                ed.WriteMessage($"  -> WARNING: Failed to find/update JSON placement for {originalData.Id}.");
+                            }
 
-                        tr.Commit();
+                            // 8. Visual Feedback in CAD
+                            poly.UpgradeOpen();
+                            // Setting polyline color to Red (ACI 1)
+                            poly.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 1);
+                            poly.DowngradeOpen();
+                        }
+                    }
+                    catch (System.Exception ex) // Using System.Exception to resolve ambiguity
+                    {
+                        ed.WriteMessage($"\nError processing entity {objId.Handle}: {ex.Message}");
                     }
                 }
-            }
-            catch (System.Exception ex)
+
+                tr.Commit();
+            } // End of Transaction
+
+            // 9. SAVE THE MODIFIED JSON (Outside the transaction)
+            if (changedCount > 0)
             {
-                ed.WriteMessage($"\nFATAL ERROR during placement check: {ex.Message}");
+                ed.WriteMessage($"\n\n{changedCount} elements had placement changes. Saving modified JSON...");
+                JsonDataLoader.SaveModifiedJson(jsonRoot, ed);
             }
-            finally
+            else
             {
-                ed.WriteMessage($"\n--- Finished Placement Check: Found {changedCount} changed elements. ---");
+                ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
             }
         }
 

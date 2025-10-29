@@ -13,22 +13,19 @@ namespace PodiumLogic.Utils
 {
     public class JsonDataExtractor
     {
-        public static IEnumerable<IDrawableData> GetMappedData(string filePath)
+        public static IEnumerable<IDrawableData> GetMappedData(JObject data)
         {
-            Database db = HostApplicationServices.WorkingDatabase;
-            HashSet<string> existingIds = FilterHelpers.GetExistingElementIds(db);
-
-            if (!File.Exists(filePath))
+            // Check for null data right away, which covers the case where the file failed to load
+            if (data == null)
             {
                 return new List<IDrawableData>();
             }
 
+            Database db = HostApplicationServices.WorkingDatabase;
+            HashSet<string> existingIds = FilterHelpers.GetExistingElementIds(db);
+
             try
             {
-                // Read and parse the JSON file
-                string jsonContent = File.ReadAllText(filePath);
-                JObject data = JObject.Parse(jsonContent);
-
                 // Build a lookup for relationships by targetId
                 ILookup<string, JObject> relationshipsByTargetId = null;
                 if (data.TryGetValue("relationships", out JToken relationshipsToken) && relationshipsToken.Type == JTokenType.Array)
@@ -36,7 +33,7 @@ namespace PodiumLogic.Utils
                     JArray relationshipsArray = (JArray)relationshipsToken;
 
                     relationshipsByTargetId = relationshipsArray.OfType<JObject>()
-                        .ToLookup(r => r.Value<string>("targetId"));
+                         .ToLookup(r => r.Value<string>("targetId"));
                 }
 
                 // Process each element
@@ -52,12 +49,14 @@ namespace PodiumLogic.Utils
                         {
                             continue;
                         }
+
                         // Determine geometry type
                         string geomType = element.SelectToken("geometry.primary.type")?.Value<string>();
                         if (string.IsNullOrEmpty(geomType))
                         {
                             continue;
                         }
+
                         // Deal with extrusion2d
                         if (geomType.Equals("extrusion2d", StringComparison.OrdinalIgnoreCase))
                         {
@@ -81,7 +80,7 @@ namespace PodiumLogic.Utils
                     return finalDrawableDataList;
                 }
             }
-            catch
+            catch (System.Exception)
             {
             }
 
