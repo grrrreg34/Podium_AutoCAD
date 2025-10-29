@@ -26,20 +26,45 @@ namespace PodiumLogic.Utils
         }
         public static Point3d GetCentroidWCS(Polyline poly)
         {
-            if (poly.NumberOfVertices == 0) return Point3d.Origin;
+            // 1. Calculate the Centroid in Local/Object Space (OCS)
 
-            double sumX = 0, sumY = 0, sumZ = 0;
-            int count = poly.NumberOfVertices;
+            double area = 0.0;
+            double sumX = 0.0;
+            double sumY = 0.0;
 
-            for (int i = 0; i < count; i++)
+            // Iterate over vertices using 2D geometry for polyline
+            for (int i = 0; i < poly.NumberOfVertices; i++)
             {
-                Point3d p = poly.GetPoint3dAt(i);
-                sumX += p.X;
-                sumY += p.Y;
-                sumZ += p.Z;
+                // Get the vertex coordinates in OCS (no transform applied)
+                Point2d p_i = poly.GetPoint2dAt(i);
+                Point2d p_i_plus_1 = poly.GetPoint2dAt((i + 1) % poly.NumberOfVertices);
+
+                double term = (p_i.X * p_i_plus_1.Y) - (p_i_plus_1.X * p_i.Y);
+                area += term;
+                sumX += (p_i.X + p_i_plus_1.X) * term;
+                sumY += (p_i.Y + p_i_plus_1.Y) * term;
             }
 
-            return new Point3d(sumX / count, sumY / count, sumZ / count);
+            area /= 2.0;
+
+            if (Math.Abs(area) < 1e-6)
+            {
+                // Handle zero area (e.g., return the first point as a fallback)
+                return poly.GetPoint3dAt(0);
+            }
+
+            double cx_local = sumX / (6.0 * area);
+            double cy_local = sumY / (6.0 * area);
+
+            // Centroid in local space (Z is 0 for 2D polyline)
+            Point3d localCentroid = new Point3d(cx_local, cy_local, 0.0);
+
+            // 2. Transform the Local Centroid to WCS using the Polyline's ECS matrix
+            Matrix3d ecsToWcs = poly.Ecs;
+
+            Point3d wcsCentroid = localCentroid.TransformBy(ecsToWcs);
+
+            return wcsCentroid;
         }
 
         public static void AttachOriginalPlacementData(

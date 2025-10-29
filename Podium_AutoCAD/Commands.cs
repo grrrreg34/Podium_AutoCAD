@@ -296,32 +296,45 @@ namespace Podium_AutoCAD
 
                             // 5. CALCULATE ALL DELTAS (Translation, Rotation, Scale)
 
-                            // A. Translation Delta (Vector difference)
-                            //Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
-                            Vector3d translationDelta = originalData.P0.GetVectorTo(currentP0);
+                            // A. Translation Delta (Centroid-based, for stable placement anchoring)
+                            Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
 
-                            // B. Orientation Vectors (for Rotation and Scale)
-                            Vector3d originalVector = originalData.P1.GetVectorTo(originalData.P0);
-                            Vector3d currentVector = currentP1.GetVectorTo(currentP0);
+                            // B. Orientation Vectors (P0 to P1 - Standard direction)
+                            Vector3d originalVector = originalData.P0.GetVectorTo(originalData.P1);
+                            Vector3d currentVector = currentP0.GetVectorTo(currentP1);
 
-                            // C. Rotation Delta (Angle change in Radians)
-                            double rotationDeltaRad = currentVector.GetAngleTo(originalVector);
+                            // C. Rotation Delta (SIGNED Angle change in Radians)
+                            // 1. Calculate the raw angle required to rotate originalVector TO currentVector (Original Order)
+                            double rawDelta = originalVector.GetAngleTo(currentVector, Vector3d.ZAxis);
+
+                            // 2. Flip the sign to correct the inversion that happens when saving/loading.
+                            double rotationDeltaRad = -rawDelta;
 
                             // D. Scale Factor (Length ratio)
                             double lengthOriginal = originalVector.Length;
                             double lengthCurrent = currentVector.Length;
-                            double scaleFactor = (lengthOriginal != 0) ? (lengthCurrent / lengthOriginal) : 1.0;
+
+                            double scaleFactor;
+                            if (lengthOriginal < 1e-8)
+                            {
+                                ed.WriteMessage($"\n  !!! WARNING: Original reference vector length is near zero ({lengthOriginal:F8}). Assuming no change. !!!");
+                                rotationDeltaRad = 0.0;
+                                scaleFactor = 1.0;
+                            }
+                            else
+                            {
+                                scaleFactor = lengthCurrent / lengthOriginal;
+                            }
 
                             // 6. LOG CHANGES 
                             ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
-                            ed.WriteMessage($"\n  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}, Z:{originalData.Center.Z:F3}");
-                            ed.WriteMessage($"  Center (CURRENT):  X:{currentCenter.X:F3}, Y:{currentCenter.Y:F3}, Z:{currentCenter.Z:F3}");
+                            ed.WriteMessage($"  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}");
+                            ed.WriteMessage($"  Center (CURRENT):  X:{currentCenter.X:F3}, Y:{currentCenter.Y:F3}");
                             ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
                             ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
                             ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
 
                             // 7. UPDATE THE IN-MEMORY JSON COPY
-                            // Passes all three deltas to the helper method
                             bool jsonUpdated = JsonHelper.UpdateElementPlacementInJson(
                                 ref jsonRoot,
                                 originalData.Id,
@@ -342,12 +355,11 @@ namespace Podium_AutoCAD
 
                             // 8. Visual Feedback in CAD
                             poly.UpgradeOpen();
-                            // Setting polyline color to Red (ACI 1)
                             poly.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 1);
                             poly.DowngradeOpen();
                         }
                     }
-                    catch (System.Exception ex) // Using System.Exception to resolve ambiguity
+                    catch (System.Exception ex)
                     {
                         ed.WriteMessage($"\nError processing entity {objId.Handle}: {ex.Message}");
                     }
@@ -367,7 +379,6 @@ namespace Podium_AutoCAD
                 ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
             }
         }
-
         public class AcadWin32Window : System.Windows.Forms.IWin32Window
         {
             private readonly System.IntPtr _handle;
