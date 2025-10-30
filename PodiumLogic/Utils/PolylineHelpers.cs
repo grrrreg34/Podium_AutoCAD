@@ -154,6 +154,68 @@ namespace PodiumLogic.Utils
             return false;
         }
 
+        public static Polyline CreateNormalizedPolyline(List<Point3d> originalPoints, out Point3d wcsAnchor)
+        {
+            wcsAnchor = Point3d.Origin; // Default initialization
+
+            if (originalPoints == null || originalPoints.Count < 2)
+            {
+                return null;
+            }
+
+            // 1. FIND THE WCS ANCHOR POINT
+            // We search for the point in the raw data that has local coordinates (0, 0, 0).
+            // Based on the raw data: { "x": 0, "y": 0 }
+
+            // Find the coordinates of the raw point that is at (0,0) locally.
+            Point3d? canonicalAnchor = originalPoints.FirstOrDefault(p =>
+                Math.Abs(p.X) < 1e-6 && Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6);
+
+            if (!canonicalAnchor.HasValue)
+            {
+                // Fallback: If no (0,0) point exists, default to the first point in the list.
+                // This is important to ensure wcsAnchor is a valid point.
+                canonicalAnchor = originalPoints[0];
+            }
+
+            // This is the WCS coordinate that needs to be subtracted from all points
+            wcsAnchor = canonicalAnchor.Value;
+
+            Polyline poly = null;
+            try
+            {
+                poly = new Polyline();
+
+                // 2. NORMALIZE AND ADD VERTICES
+                for (int i = 0; i < originalPoints.Count; i++)
+                {
+                    // Subtract the anchor's coordinates from all points
+                    // This translates the point corresponding to the green dot (0,0) to WCS (0,0,0).
+                    double normalizedX = originalPoints[i].X - wcsAnchor.X;
+                    double normalizedY = originalPoints[i].Y - wcsAnchor.Y;
+
+                    poly.AddVertexAt(i, new Point2d(normalizedX, normalizedY), 0.0, 0.0, 0.0);
+                }
+
+                poly.Closed = true;
+                poly.Elevation = 0.0;
+
+                if (poly.NumberOfVertices < 2)
+                {
+                    poly.Dispose();
+                    return null;
+                }
+
+                // Return a clone of the polyline since it was created outside the transaction.
+                return poly.Clone() as Polyline;
+            }
+            catch (Exception)
+            {
+                if (poly != null) poly.Dispose();
+                return null;
+            }
+        }
+
         public static OriginalPlacementData GetOriginalPlacementData(Entity entity, Transaction tr)
         {
             OriginalPlacementData data = new OriginalPlacementData { IsValid = false };

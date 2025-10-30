@@ -18,6 +18,7 @@ namespace Podium_AutoCAD
             Vector3d translationDelta,
             double rotationDeltaRad,
             double scaleFactor,
+            Point3d centerWCS,
             Editor ed)
         {
             JArray relationships = json["relationships"] as JArray;
@@ -72,7 +73,7 @@ namespace Podium_AutoCAD
             if (placementRel_1 != null)
             {
                 ed.WriteMessage($"\n    --- Applying updates to 'isDecomposedBy' placement (Rel 1) ---");
-                if (!ApplyPlacementDeltas(placementRel_1, translationDelta, rotationDeltaRad, scaleFactor, ed))
+                if (!ApplyPlacementDeltas(placementRel_1, translationDelta, rotationDeltaRad, scaleFactor, centerWCS, ed))
                 {
                     ed.WriteMessage($"    -> ERROR: Failed to update Rel 1 placement facets.");
                     allUpdatedSuccessfully = false;
@@ -83,7 +84,7 @@ namespace Podium_AutoCAD
             if (placementRel_2 != null)
             {
                 ed.WriteMessage($"\n    --- Applying updates to 'generates' placement (Rel 2) ---");
-                if (!ApplyPlacementDeltas(placementRel_2, translationDelta, rotationDeltaRad, scaleFactor, ed))
+                if (!ApplyPlacementDeltas(placementRel_2, translationDelta, rotationDeltaRad, scaleFactor, centerWCS, ed))
                 {
                     ed.WriteMessage($"    -> ERROR: Failed to update Rel 2 placement facets.");
                     allUpdatedSuccessfully = false;
@@ -103,25 +104,41 @@ namespace Podium_AutoCAD
             Vector3d translationDelta,
             double rotationDeltaRad,
             double scaleFactor,
+            Point3d centerWCS,
             Editor ed)
         {
             bool success = true;
+            Matrix3d rotationMatrix = Matrix3d.Rotation(rotationDeltaRad, Vector3d.ZAxis, centerWCS);
+            Matrix3d scaleMatrix = Matrix3d.Scaling(scaleFactor, centerWCS);
+            Matrix3d finalMatrix = rotationMatrix.PreMultiplyBy(scaleMatrix);
 
-            // --- A. ORIGIN UPDATE ---
             JObject origin = relationshipObj.SelectToken("dynamicFacets.placement.value.origin") as JObject;
             if (origin != null && origin["x"] != null && origin["y"] != null)
             {
-                double currentX = origin.Value<double>("x");
-                double currentY = origin.Value<double>("y");
+                double oldJsonX = origin.Value<double>("x");
+                double oldJsonY = origin.Value<double>("y");
+                Point3d jsonOriginOld = new Point3d(oldJsonX, oldJsonY, 0);
 
-                double newX = currentX + translationDelta.X;
-                double newY = currentY + translationDelta.Y;
+                // Rotate/scale about centerWCS
+                Point3d jsonOriginNew = jsonOriginOld.TransformBy(finalMatrix);
 
-                ed.WriteMessage($"    - Old X, Y (Origin): {currentX:F3}, {currentY:F3}");
-                ed.WriteMessage($"    - New X, Y (Origin): {newX:F3}, {newY:F3}");
+                // Get delta due to rotation/scale
+                Vector3d originDelta = jsonOriginNew - jsonOriginOld;
 
-                origin["x"] = newX;
-                origin["y"] = newY;
+                // Combine deltas
+                //double newJsonX = oldJsonX + translationDelta.X + originDelta.X;
+                //double newJsonY = oldJsonY + translationDelta.Y + originDelta.Y;
+                double newJsonX = oldJsonX + translationDelta.X;
+                double newJsonY = oldJsonY + translationDelta.Y;
+                //double newJsonX = oldJsonX + originDelta.X;
+                //double newJsonY = oldJsonY + originDelta.Y;
+                origin["x"] = newJsonX;
+                origin["y"] = newJsonY;
+
+                ed.WriteMessage($"  oldJson: X:{oldJsonX:F3}, Y:{oldJsonY:F3}");
+                ed.WriteMessage($"  originDelta: X:{originDelta.X:F3}, Y:{originDelta.Y:F3}");
+                ed.WriteMessage($"  translationDelta: X:{translationDelta.X:F3}, Y:{translationDelta.Y:F3}");
+                ed.WriteMessage($"  newJson: X:{newJsonX:F3}, Y:{newJsonY:F3}");
             }
             else
             {
@@ -129,12 +146,12 @@ namespace Podium_AutoCAD
             }
 
             // --- B. VECTOR UPDATES ---
-            // Assuming ApplyVectorTransformation is defined as a helper in this class
-            if (!ApplyVectorTransformation(relationshipObj, "xAxis", rotationDeltaRad, scaleFactor, ed))
+
+            if (!ApplyVectorTransformation(relationshipObj, "xAxis", rotationDeltaRad, scaleFactor, finalMatrix, ed))
             {
                 success = false;
             }
-            if (!ApplyVectorTransformation(relationshipObj, "yAxis", rotationDeltaRad, scaleFactor, ed))
+            if (!ApplyVectorTransformation(relationshipObj, "yAxis", rotationDeltaRad, scaleFactor, finalMatrix, ed))
             {
                 success = false;
             }
@@ -148,6 +165,7 @@ namespace Podium_AutoCAD
             string vectorName,
             double rotationDeltaRad,
             double scaleFactor,
+            Matrix3d finalMatrix,
             Editor ed
         )
         {
@@ -158,33 +176,18 @@ namespace Podium_AutoCAD
                 double currentVx = vectorObj.Value<double>("x");
                 double currentVy = vectorObj.Value<double>("y");
 
-                // 1. Create AutoCAD Vector3d from the JSON's CURRENT values.
-                // This is the vector relative to the parent element.
                 Vector3d originalJsonVector = new Vector3d(currentVx, currentVy, 0.0);
-
-                // --- Rotation Fix: Apply signed rotation ---
-                // If your rotation is consistently backwards (e.g., positive rotation in CAD 
-                // results in negative rotation in JSON), flip the sign here.
-                // If the rotation is correct, use: rotationDeltaRad
-                double angleToApply = -rotationDeltaRad;
-
-                // 2. Apply Rotation (RotateBy)
-                // We rotate about the Z-axis (0, 0, 1) since we are in 2D space.
-                Vector3d rotatedVector = originalJsonVector.RotateBy(angleToApply, Vector3d.ZAxis);
-
-                // 3. Apply Scaling (MultiplyBy)
-                // This is a simple uniform scale based on the factor calculated from the polyline lengths.
-                Vector3d newVector = rotatedVector.MultiplyBy(scaleFactor);
+                Vector3d newJsonVector = originalJsonVector.TransformBy(finalMatrix);
 
                 // 4. Update JSON values
-                vectorObj["x"] = newVector.X;
-                vectorObj["y"] = newVector.Y;
+                vectorObj["x"] = newJsonVector.X;
+                vectorObj["y"] = newJsonVector.Y;
                 // z should remain 0
 
                 // Logging for debugging vectors
                 ed.WriteMessage($"\n    Vector Update ({vectorName}):");
                 ed.WriteMessage($"    - Old V: X:{currentVx:F6}, Y:{currentVy:F6}");
-                ed.WriteMessage($"    - New V: X:{newVector.X:F6}, Y:{newVector.Y:F6}");
+                ed.WriteMessage($"    - New V: X:{newJsonVector.X:F6}, Y:{newJsonVector.Y:F6}");
 
                 return true;
             }

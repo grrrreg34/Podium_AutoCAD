@@ -297,7 +297,7 @@ namespace Podium_AutoCAD
                             // 5. CALCULATE ALL DELTAS (Translation, Rotation, Scale)
 
                             // A. Translation Delta (Centroid-based, for stable placement anchoring)
-                            Vector3d translationDelta = originalData.Center.GetVectorTo(currentCenter);
+                            Vector3d translationDelta = originalData.Center.GetVectorTo(currentP0);
 
                             // B. Orientation Vectors (P0 to P1 - Standard direction)
                             Vector3d originalVector = originalData.P0.GetVectorTo(originalData.P1);
@@ -307,8 +307,7 @@ namespace Podium_AutoCAD
                             // 1. Calculate the raw angle required to rotate originalVector TO currentVector (Original Order)
                             double rawDelta = originalVector.GetAngleTo(currentVector, Vector3d.ZAxis);
 
-                            // 2. Flip the sign to correct the inversion that happens when saving/loading.
-                            double rotationDeltaRad = -rawDelta;
+                            double rotationDeltaRad = rawDelta;
 
                             // D. Scale Factor (Length ratio)
                             double lengthOriginal = originalVector.Length;
@@ -329,7 +328,7 @@ namespace Podium_AutoCAD
                             // 6. LOG CHANGES 
                             ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
                             ed.WriteMessage($"  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}");
-                            ed.WriteMessage($"  Center (CURRENT):  X:{currentCenter.X:F3}, Y:{currentCenter.Y:F3}");
+                            ed.WriteMessage($"  Center (CURRENT):  X:{currentP0.X:F3}, Y:{currentP0.Y:F3}");
                             ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
                             ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
                             ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
@@ -341,6 +340,7 @@ namespace Podium_AutoCAD
                                 translationDelta,
                                 rotationDeltaRad,
                                 scaleFactor,
+                                currentP0,
                                 ed
                             );
 
