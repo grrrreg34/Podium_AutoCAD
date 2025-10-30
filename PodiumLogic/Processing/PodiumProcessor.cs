@@ -187,46 +187,36 @@ namespace PodiumLogic.Processing
                 .Select(p => new Point3d(p.X, p.Y, 0.0))
                 .ToList();
 
-            if (rawPoints.Count < 2)
+            if (rawPoints.Count < 3) // Check for at least 3 points since the anchor is at index 2
             {
-                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 2 points ({rawPoints.Count}).");
+                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Anchor at index 2 cannot be found.");
                 return false;
             }
 
-            // --- NEW LOGIC: ROTATE THE LIST ---
-            // The WCS coordinates of the true anchor point (e.g., (0, 0, 0) in the raw data)
-            Point3d wcsAnchor = Point3d.Origin;
+            // --- UPDATED LOGIC: ANCHOR IS ALWAYS AT INDEX 2 ---
+            const int ANCHOR_INDEX = 2;
 
-            // Find the index of the desired (0,0) point in the raw data
-            int anchorIndex = rawPoints.FindIndex(p =>
-                Math.Abs(p.X) < 1e-6 && Math.Abs(p.Y) < 1e-6 && Math.Abs(p.Z) < 1e-6);
+            // The WCS coordinates of the true anchor point (the 3rd item in the raw list)
+            Point3d wcsAnchor = rawPoints[ANCHOR_INDEX];
 
-            if (anchorIndex == -1)
-            {
-                // If (0,0) is not found, use the first point as the anchor (as a fallback)
-                anchorIndex = 0;
-            }
-
-            // The WCS coordinates of the point that will now become P0
-            wcsAnchor = rawPoints[anchorIndex];
-
-            // Rotate the list so the point at anchorIndex is now the first element (index 0)
-            List<Point3d> canonicalPoints = rawPoints.Skip(anchorIndex)
-                                                     .Concat(rawPoints.Take(anchorIndex))
+            // Rotate the list so the point at index 2 is now the first element (index 0)
+            List<Point3d> canonicalPoints = rawPoints.Skip(ANCHOR_INDEX)
+                                                     .Concat(rawPoints.Take(ANCHOR_INDEX))
                                                      .ToList();
 
-            // The first point in canonicalPoints is now the WCS anchor (e.g., (0, 0, 0) from the raw data)
-            // --- END NEW LOGIC ---
+            // The first point in canonicalPoints is now the WCS anchor (index 2 from rawPoints)
+            // --- END UPDATED LOGIC ---
 
             Polyline poly = null;
             try
             {
                 poly = new Polyline();
 
-                // 2. Create canonical Polyline (P0 is the WCS anchor)
+                // 2. Create canonical Polyline
                 for (int i = 0; i < canonicalPoints.Count; i++)
                 {
-                    // Now, we use the raw point list directly, since the rotation ensures P0 is the desired anchor
+                    // Now, we use the raw point list directly. Since the list is rotated, 
+                    // the new P0 will have the WCS coordinates of the original index 2 point.
                     poly.AddVertexAt(i, new Point2d(canonicalPoints[i].X, canonicalPoints[i].Y), 0.0, 0.0, 0.0);
                 }
 
@@ -244,21 +234,18 @@ namespace PodiumLogic.Processing
                 Matrix3d finalTransform = Matrix3d.Identity;
                 if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
                 {
-                    // Calculate the composite rotation/scale/translation from the JSON
                     finalTransform = CalculateCompositeMatrix(extrusionData.PlacementDataList);
                 }
 
-                // The polyline's P0 is currently at wcsAnchor (e.g., 0,0,0 from the raw data).
-                // We MUST translate this canonical profile to the WCS origin first 
-                // before applying the full placement matrix.
+                // The polyline's P0 is currently at 'wcsAnchor' WCS coordinates.
+                // We need to translate the whole shape so its P0 is at WCS (0,0,0) before applying the transform.
 
-                // Translation to Origin: Move the canonical P0 (which is at wcsAnchor) to WCS (0,0,0)
+                // Translation to Origin: Move the polyline's P0 (at wcsAnchor) to WCS (0,0,0)
                 Matrix3d translationToOrigin = Matrix3d.Displacement(Point3d.Origin - wcsAnchor);
                 poly.TransformBy(translationToOrigin);
 
                 // Final Transform: Apply the full placement matrix from the JSON (rotation/scale/translation)
                 poly.TransformBy(finalTransform);
-
 
                 // 4. Apply Layer, Color, and Add to Database
                 Color layerColor = Color.FromColorIndex(ColorMethod.ByAci, 1);
@@ -277,7 +264,7 @@ namespace PodiumLogic.Processing
                 // ORIGINAL XData MUST BE THE WCS values of the entity *after* placement
                 Point3d currentP0 = poly.GetPoint3dAt(0);
                 Point3d currentP1 = poly.GetPoint3dAt(1);
-                Point3d currentCenter = currentP0; // PolylineHelpers.GetCentroidWCS(poly);
+                Point3d currentCenter = currentP0;
 
                 PolylineHelpers.AttachOriginalPlacementData(poly, elementId, currentCenter, currentP0, currentP1);
 
