@@ -187,22 +187,22 @@ namespace PodiumLogic.Processing
                 .Select(p => new Point3d(p.X, p.Y, 0.0))
                 .ToList();
 
-            if (rawPoints.Count < 3) // Check for at least 3 points since the anchor is at index 2
+            if (rawPoints.Count < 2)
             {
                 ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Anchor at index 2 cannot be found.");
                 return false;
             }
 
-            // --- UPDATED LOGIC: ANCHOR IS ALWAYS AT INDEX 2 ---
-            const int ANCHOR_INDEX = 2;
+            //// --- UPDATED LOGIC: ANCHOR IS ALWAYS AT INDEX 2 ---
+            //const int ANCHOR_INDEX = 2;
 
-            // The WCS coordinates of the true anchor point (the 3rd item in the raw list)
-            Point3d wcsAnchor = rawPoints[ANCHOR_INDEX];
+            //// The WCS coordinates of the true anchor point (the 3rd item in the raw list)
+            //Point3d wcsAnchor = rawPoints[ANCHOR_INDEX];
 
-            // Rotate the list so the point at index 2 is now the first element (index 0)
-            List<Point3d> canonicalPoints = rawPoints.Skip(ANCHOR_INDEX)
-                                                     .Concat(rawPoints.Take(ANCHOR_INDEX))
-                                                     .ToList();
+            //// Rotate the list so the point at index 2 is now the first element (index 0)
+            //List<Point3d> canonicalPoints = rawPoints.Skip(ANCHOR_INDEX)
+            //                                         .Concat(rawPoints.Take(ANCHOR_INDEX))
+            //                                         .ToList();
 
             // The first point in canonicalPoints is now the WCS anchor (index 2 from rawPoints)
             // --- END UPDATED LOGIC ---
@@ -212,16 +212,48 @@ namespace PodiumLogic.Processing
             {
                 poly = new Polyline();
 
-                // 2. Create canonical Polyline
-                for (int i = 0; i < canonicalPoints.Count; i++)
+                poly.Elevation = 0.0;
+                bool insertStartPoint = false;
+
+                // Check if rawPoints already contains (0,0). We only need to check the first point for simplicity
+                // if the profile is guaranteed to be ordered. If not, a full list check is required.
+                // We'll assume the profile is ordered, so we check rawPoints[0].
+                if (rawPoints.Count == 0 || rawPoints[0].X != 0.0 || rawPoints[0].Y != 0.0)
                 {
-                    // Now, we use the raw point list directly. Since the list is rotated, 
-                    // the new P0 will have the WCS coordinates of the original index 2 point.
-                    poly.AddVertexAt(i, new Point2d(canonicalPoints[i].X, canonicalPoints[i].Y), 0.0, 0.0, 0.0);
+                    // The profile does not start at (0,0) or is empty. We must insert (0,0).
+                    insertStartPoint = true;
                 }
 
+                int currentPolyIndex = 0;
+                int rawPointStartIndex = 0;
+
+                if (insertStartPoint)
+                {
+                    // Scenario 2: Profile is offset. Start at (0,0).
+                    // The polyline starts with the extra vertex.
+                    poly.AddVertexAt(0, new Point2d(0.0, 0.0), 0.0, 0.0, 0.0);
+
+                    // Subsequent rawPoints will be added starting at index 1.
+                    currentPolyIndex = 1;
+                    rawPointStartIndex = 0;
+                }
+                else
+                {
+                    // Scenario 1: rawPoints[0] is (0,0). Start with rawPoints[0].
+                    // The polyline starts directly with the first raw point.
+                    // NOTE: This handles the case where rawPoints is empty (Count=0) by falling through to the loop and failing the < 2 check.
+                    currentPolyIndex = 0;
+                    rawPointStartIndex = 0;
+                }
+                // This loop handles both scenarios correctly based on the initialized currentPolyIndex and rawPointStartIndex
+                for (int i = rawPointStartIndex; i < rawPoints.Count; i++)
+                {
+                    poly.AddVertexAt(currentPolyIndex, new Point2d(rawPoints[i].X, rawPoints[i].Y), 0.0, 0.0, 0.0);
+                    currentPolyIndex++; // Increment the index for the next vertex
+                }
+
+
                 poly.Closed = true;
-                poly.Elevation = 0.0;
 
                 if (poly.NumberOfVertices < 2)
                 {
@@ -241,8 +273,8 @@ namespace PodiumLogic.Processing
                 // We need to translate the whole shape so its P0 is at WCS (0,0,0) before applying the transform.
 
                 // Translation to Origin: Move the polyline's P0 (at wcsAnchor) to WCS (0,0,0)
-                Matrix3d translationToOrigin = Matrix3d.Displacement(Point3d.Origin - wcsAnchor);
-                poly.TransformBy(translationToOrigin);
+                //Matrix3d translationToOrigin = Matrix3d.Displacement(Point3d.Origin - wcsAnchor);
+                //poly.TransformBy(translationToOrigin);
 
                 // Final Transform: Apply the full placement matrix from the JSON (rotation/scale/translation)
                 poly.TransformBy(finalTransform);

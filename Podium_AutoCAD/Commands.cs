@@ -285,7 +285,7 @@ namespace Podium_AutoCAD
                         if (!originalData.IsValid) continue;
 
                         // 3. CALCULATE CURRENT VALUES
-                        Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
+                        //Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
                         Point3d currentP0 = poly.GetPoint3dAt(0);
                         Point3d currentP1 = poly.GetPoint3dAt(1);
 
