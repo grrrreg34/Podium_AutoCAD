@@ -5,7 +5,7 @@ using Autodesk.AutoCAD.EditorInput;
 namespace Podium_AutoCAD.Utils
 {
     using AcColor = Autodesk.AutoCAD.Colors.Color;
-    public class PropertyHelper
+    public class PropertyHelpers
     {
         public const string ORIG_CENTER_MARKER = "ORIG_CENTER";
 

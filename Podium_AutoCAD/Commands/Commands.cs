@@ -147,7 +147,7 @@ namespace Podium_AutoCAD.Commands
             {
                 using DocumentLock docLock = doc.LockDocument();
                 {
-                    PropertyHelper.EnsureRegAppExists(db, ed);
+                    PropertyHelpers.EnsureRegAppExists(db, ed);
 
                     using (Transaction tr = db.TransactionManager.StartTransaction())
                     {
@@ -168,18 +168,18 @@ namespace Podium_AutoCAD.Commands
                                 {
                                     if (mode == GenerationMode.Solid)
                                     {
-                                        if (PodiumProcessor.CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                        if (GeometryCreators.CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                     else if (mode == GenerationMode.PolylineOnly)
                                     {
-                                        if (PodiumProcessor.CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
+                                        if (GeometryCreators.CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
                                 else if (item is DetailedPolyline3dData polylineData)
                                 {
                                     if (mode != GenerationMode.Solid)
                                     {
-                                        PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                        GeometryCreators.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
                                     }
                                 }
                             }
@@ -273,7 +273,7 @@ namespace Podium_AutoCAD.Commands
                         if (poly == null || poly.NumberOfVertices < 2) continue;
 
                         // 2. RETRIEVE ORIGINAL DATA (from XData)
-                        OriginalPlacementData originalData = PolylineHelpers.GetOriginalPlacementData(poly, tr);
+                        OriginalPlacementData originalData = PlacementHelpers.GetOriginalPlacementData(poly, tr);
                         if (!originalData.IsValid) continue;
 
                         // 3. CALCULATE CURRENT VALUES
@@ -281,7 +281,7 @@ namespace Podium_AutoCAD.Commands
                         Point3d currentP1 = poly.GetPoint3dAt(1);
 
                         // 4. CHECK FOR CHANGE
-                        if (PodiumProcessor.HasPlacementChanged(poly, originalData))
+                        if (PlacementHelpers.HasPlacementChanged(poly, originalData))
                         {
                             changedCount++;
 
