@@ -48,7 +48,6 @@ namespace Podium_AutoCAD.Commands
         // --- IExtensionApplication Members ---
         public void Initialize()
         {
-            var palette = PodiumPalette.Instance;
         }
 
         public void Terminate() { }
@@ -72,7 +71,7 @@ namespace Podium_AutoCAD.Commands
         [CommandMethod("PODIUM_SETFILEPATH")]
         public static void SetJsonFilePath()
         {
-            OpenFileDialog openDialog = new OpenFileDialog
+            OpenFileDialog openDialog = new ()
             {
                 Filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*"
             };
@@ -101,9 +100,9 @@ namespace Podium_AutoCAD.Commands
             ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
             Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
-            ProgressMeter dataLoadProgress = new ProgressMeter();
-            List<IDrawableData> allDataToDraw = null;
-            JObject data = null;
+            ProgressMeter dataLoadProgress = new ();
+            List<IDrawableData> allDataToDraw = new() { };
+            JObject? data = null;
 
             try
             {
@@ -116,9 +115,10 @@ namespace Podium_AutoCAD.Commands
                     return;
                 }
 
+                // Assign result of GetMappedData to the list
                 allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
 
-                if (!allDataToDraw.Any())
+                if (allDataToDraw.Count == 0)
                 {
                     ed.WriteMessage("\nNo drawable elements found in JSON file.");
                     return;
@@ -134,7 +134,7 @@ namespace Podium_AutoCAD.Commands
                 dataLoadProgress.Stop();
             }
 
-            ProgressMeter elementCreationProgress = new ProgressMeter();
+            ProgressMeter elementCreationProgress = new ();
             int totalItems = allDataToDraw.Count;
             int processedCount = 0;
 
@@ -145,7 +145,7 @@ namespace Podium_AutoCAD.Commands
 
             try
             {
-                using (DocumentLock docLock = doc.LockDocument())
+                using DocumentLock docLock = doc.LockDocument();
                 {
                     PropertyHelper.EnsureRegAppExists(db, ed);
 
@@ -164,17 +164,15 @@ namespace Podium_AutoCAD.Commands
 
                             try
                             {
-                                bool success = false;
-
                                 if (item is DetailedExtrusionData extrusionData)
                                 {
                                     if (mode == GenerationMode.Solid)
                                     {
-                                        if (PodiumProcessor.CreatePodiumElement(extrusionData, data, btr, tr, db)) { processedCount++; success = true; }
+                                        if (PodiumProcessor.CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                     else if (mode == GenerationMode.PolylineOnly)
                                     {
-                                        if (PodiumProcessor.CreateTrackingPolyline(extrusionData, data, btr, tr, db)) { processedCount++; success = true; }
+                                        if (PodiumProcessor.CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
                                 else if (item is DetailedPolyline3dData polylineData)
@@ -192,9 +190,8 @@ namespace Podium_AutoCAD.Commands
                                 elementCreationProgress.Stop();
                                 return;
                             }
-                            catch (System.Exception ex)
+                            catch
                             {
-                                //ed.WriteMessage($"\nWarning: Skipping element {item.Id} due to error: {ex.Message}");
                                 continue;
                             }
                             finally
@@ -248,14 +245,28 @@ namespace Podium_AutoCAD.Commands
             using (DocumentLock docLock = doc.LockDocument())
             using (Transaction tr = db.TransactionManager.StartTransaction())
             {
-                BlockTable bt = tr.GetObject(db.BlockTableId, OpenMode.ForRead) as BlockTable;
-                BlockTableRecord btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead) as BlockTableRecord;
+                BlockTable? bt = tr.GetObject(db.BlockTableId, OpenMode.ForRead) as BlockTable;
+
+                if (bt == null)
+                {
+                    ed.WriteMessage("\nFATAL ERROR: Could not open Block Table.");
+                    return;
+                }
+
+                BlockTableRecord? btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead) as BlockTableRecord;
+
+                if (btr == null)
+                {
+                    ed.WriteMessage("\nFATAL ERROR: Could not open Block Table Record.");
+                    return;
+                }
 
                 foreach (ObjectId objId in btr)
                 {
-                    if (objId.ObjectClass.Name != "AcDbPolyline") continue;
+                    var objClass = objId.ObjectClass;
+                    if (objClass == null || objClass.Name != "AcDbPolyline") continue;
 
-                    Polyline poly = null;
+                    Polyline? poly = null;
                     try
                     {
                         poly = tr.GetObject(objId, OpenMode.ForRead) as Polyline;
@@ -358,14 +369,12 @@ namespace Podium_AutoCAD.Commands
                 ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
             }
         }
-        public class AcadWin32Window : IWin32Window
+        public class AcadWin32Window(nint handle) : IWin32Window
         {
-            private readonly nint _handle;
-            public AcadWin32Window(nint handle)
+            public nint Handle
             {
-                _handle = handle;
+                get { return handle; }
             }
-            public nint Handle => _handle;
         }
     }
 }

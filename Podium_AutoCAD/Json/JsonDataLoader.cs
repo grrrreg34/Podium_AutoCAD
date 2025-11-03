@@ -49,10 +49,15 @@ namespace Podium_AutoCAD.Json
             try
             {
                 // Create the new file path
-                string directory = Path.GetDirectoryName(originalPath);
+                string? directory = Path.GetDirectoryName(originalPath);
+                if (string.IsNullOrEmpty(directory))
+                {
+                    ed.WriteMessage("\nFATAL ERROR: Could not determine directory from the original path.");
+                    return;
+                }
                 string fileName = Path.GetFileNameWithoutExtension(originalPath);
                 string extension = Path.GetExtension(originalPath);
-                string newFilePath = Path.Combine(directory, $"{fileName}_MODIFIED{extension}");
+                string newFilePath = Path.Combine(directory!, $"{fileName}_MODIFIED{extension}");
 
                 // 1. Create the JsonSerializer with desired formatting
                 JsonSerializer serializer = new JsonSerializer

@@ -15,7 +15,7 @@ namespace Podium_AutoCAD.Json
             Point3d centerWCS,
             Editor ed)
         {
-            JArray relationships = json["relationships"] as JArray;
+            JArray? relationships = json["relationships"] as JArray;
             if (relationships == null) return false;
 
             bool allUpdatedSuccessfully = true;
@@ -24,11 +24,11 @@ namespace Podium_AutoCAD.Json
 
             // A. Placement Relationship 1: Direct isDecomposedBy
             // targetId = elementId AND type = "isDecomposedBy"
-            JObject placementRel_1 = relationships
+            JObject? placementRel_1 = relationships
                 .OfType<JObject>()
                 .FirstOrDefault(r =>
-                    (string)r["targetId"] == elementId &&
-                    (string)r["type"] == "isDecomposedBy");
+                    string.Equals(r["targetId"]?.ToString(), elementId, StringComparison.Ordinal) &&
+                    string.Equals(r["type"]?.ToString(), "isDecomposedBy", StringComparison.Ordinal));
 
             if (placementRel_1 == null)
             {
@@ -39,20 +39,23 @@ namespace Podium_AutoCAD.Json
             // B. Placement Relationship 2: Two-step "generates" lookup (Your original complex lookup)
 
             // Step B1: Find the generates relationship (Element -> Parent)
-            JObject generatesRel = relationships
+            JObject? generatesRel = relationships
                 .OfType<JObject>()
                 .FirstOrDefault(r =>
-                    (string)r["targetId"] == elementId &&
-                    (string)r["type"] == "generates");
+                    string.Equals((string?)r["targetId"], elementId, StringComparison.Ordinal) &&
+                    string.Equals((string?)r["type"], "generates", StringComparison.Ordinal));
 
-            JObject placementRel_2 = null;
+            JObject? placementRel_2 = null;
             if (generatesRel != null)
             {
                 // Step B2: Find the placement related to the Parent
-                string parentSourceId = (string)generatesRel["sourceId"];
-                placementRel_2 = relationships
-                    .OfType<JObject>()
-                    .FirstOrDefault(r => (string)r["targetId"] == parentSourceId);
+                string? parentSourceId = (string?)generatesRel["sourceId"];
+                if (parentSourceId != null)
+                {
+                    placementRel_2 = relationships
+                        .OfType<JObject>()
+                        .FirstOrDefault(r => string.Equals((string?)r["targetId"], parentSourceId, StringComparison.Ordinal));
+                }
             }
 
             if (placementRel_2 == null)
@@ -106,7 +109,7 @@ namespace Podium_AutoCAD.Json
             Matrix3d scaleMatrix = Matrix3d.Scaling(scaleFactor, centerWCS);
             Matrix3d finalMatrix = rotationMatrix.PreMultiplyBy(scaleMatrix);
 
-            JObject origin = relationshipObj.SelectToken("dynamicFacets.placement.value.origin") as JObject;
+            JObject? origin = relationshipObj.SelectToken("dynamicFacets.placement.value.origin") as JObject;
             if (origin != null && origin["x"] != null && origin["y"] != null)
             {
                 double oldJsonX = origin.Value<double>("x");
@@ -141,11 +144,11 @@ namespace Podium_AutoCAD.Json
 
             // --- B. VECTOR UPDATES ---
 
-            if (!ApplyVectorTransformation(relationshipObj, "xAxis", rotationDeltaRad, scaleFactor, finalMatrix, ed))
+            if (!ApplyVectorTransformation(relationshipObj, "xAxis", scaleFactor, finalMatrix, ed))
             {
                 success = false;
             }
-            if (!ApplyVectorTransformation(relationshipObj, "yAxis", rotationDeltaRad, scaleFactor, finalMatrix, ed))
+            if (!ApplyVectorTransformation(relationshipObj, "yAxis", scaleFactor, finalMatrix, ed))
             {
                 success = false;
             }
@@ -155,15 +158,19 @@ namespace Podium_AutoCAD.Json
 
         
         private static bool ApplyVectorTransformation(
-            JObject relationshipObj,
+            JObject? relationshipObj,
             string vectorName,
-            double rotationDeltaRad,
             double scaleFactor,
             Matrix3d finalMatrix,
             Editor ed
         )
         {
-            JObject vectorObj = relationshipObj.SelectToken($"dynamicFacets.placement.value.{vectorName}") as JObject;
+            if (relationshipObj == null)
+            {
+                ed.WriteMessage("\nERROR: relationshipObj is null. Cannot apply vector transformation.");
+                return false;
+            }
+            JObject? vectorObj = relationshipObj.SelectToken($"dynamicFacets.placement.value.{vectorName}") as JObject;
 
             if (vectorObj != null && vectorObj["x"] != null && vectorObj["y"] != null)
             {

@@ -9,15 +9,15 @@ namespace Podium_AutoCAD.Mappers
     internal class GeometryMapper
     {
         public static DetailedExtrusionData MapDetailedExtrusion(
-            JObject data,
-            JObject element,
+            JObject? data,
+            JObject? element,
             ILookup<string, JObject> relationshipsByTargetId
         )
         {
             try
             {
-                string type = element.Value<string>("type");
-                string elementId = element.Value<string>("id");
+                string? type = element.Value<string>("type");
+                string? elementId = element.Value<string>("id");
 
                 if (type != "distributionElement" && type != "corridor")
                 {
@@ -52,7 +52,7 @@ namespace Podium_AutoCAD.Mappers
 
                 string name = element.Value<string>("name") ?? "-";
                 string productVariant = element.SelectToken("dynamicFacets.productVariantID")?.Value<string>() ?? "";
-                JToken outerLoop = element.SelectToken("geometry.primary.value.profile.outerLoop");
+                JToken? outerLoop = element.SelectToken("geometry.primary.value.profile.outerLoop");
 
                 JToken colorToken = element.SelectToken("geometry.primary.style.value.color");
                 string colorHex = ColorHelper.JTokenToHexString(colorToken);
@@ -63,7 +63,7 @@ namespace Podium_AutoCAD.Mappers
                     Type = type,
                     Nature = element.Value<string>("nature") ?? "-",
                     Name = name,
-                    OuterLoop = outerLoop,
+                    OuterLoop = outerLoop ?? new JObject(), // Fix: assign empty JObject if null
                     Color = colorHex,
                     Depth = depth,
                     ProductVariant = productVariant,
@@ -84,7 +84,7 @@ namespace Podium_AutoCAD.Mappers
             JObject element,
             ILookup<string, JObject> relationshipsByTargetId)
         {
-            string elementId = element.SelectToken("id")?.Value<string>();
+            string? elementId = element.SelectToken("id")?.Value<string>();
             if (string.IsNullOrEmpty(elementId)) return null;
 
             var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
@@ -93,17 +93,17 @@ namespace Podium_AutoCAD.Mappers
                 relationshipsByTargetId
             );
 
-            JArray coordinates = JsonDataExtractor.GetPolylineCoords(element);
+            JArray? coordinates = JsonDataExtractor.GetPolylineCoords(element);
             if (coordinates == null) return null;
 
             var mappedData = new DetailedPolyline3dData
             {
-                Id = elementId,
-                Type = element.SelectToken("type")?.Value<string>(),       
-                Nature = element.SelectToken("nature")?.Value<string>(),   
-                Name = element.SelectToken("name")?.Value<string>(),     
+                Id = elementId!,
+                Type = element.SelectToken("type")?.Value<string>() ?? string.Empty,
+                Nature = element.SelectToken("nature")?.Value<string>() ?? string.Empty,
+                Name = element.SelectToken("name")?.Value<string>() ?? string.Empty,
                 Coordinates = coordinates,                                   
-                                                                          
+                Color = element.SelectToken("geometry.primary.style.value.color")?.Value<string>() ?? string.Empty,
                 ParentIds = parentIds,
                 PlacementDataList = placementDataList
             };

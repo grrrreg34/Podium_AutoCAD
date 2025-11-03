@@ -16,14 +16,14 @@ namespace Podium_AutoCAD.Filters
 
                 foreach (ObjectId id in btr)
                 {
-                    Entity ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                    Entity? ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                     if (ent is Solid3d solid)
                     {
                         ResultBuffer rb = solid.GetXDataForApplication(GlobalConstants.PODIUM_APP_NAME);
 
                         if (rb != null)
                         {
-                            string elementId = ExtractElementIdFromXData(rb);
+                            string? elementId = ExtractElementIdFromXData(rb);
                             if (!string.IsNullOrEmpty(elementId))
                             {
                                 existingIds.Add(elementId);
@@ -35,14 +35,14 @@ namespace Podium_AutoCAD.Filters
             return existingIds;
         }
 
-        public static string ExtractElementIdFromXData(ResultBuffer rb)
+        public static string? ExtractElementIdFromXData(ResultBuffer rb)
         {
             foreach (TypedValue tv in rb.AsArray())
             {
                 if (tv.TypeCode == (int)DxfCode.ExtendedDataAsciiString)
                 {
-                    string xdataString = tv.Value.ToString();
-                    if (xdataString.StartsWith("elementId:"))
+                    string? xdataString = tv.Value as string;
+                    if (!string.IsNullOrEmpty(xdataString) && xdataString.StartsWith("elementId:"))
                     {
                         return xdataString.Replace("elementId: ", "").Trim();
                     }

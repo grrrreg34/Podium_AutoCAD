@@ -74,12 +74,12 @@ namespace Podium_AutoCAD.Filters
 
         public static bool ExcludePrototypeElements(JObject element)
         {
-            string type = element.Value<string>("type");
-            string nature = element.Value<string>("nature");
+            string? type = element.Value<string>("type");
+            string? nature = element.Value<string>("nature");
 
             if (!element.ContainsKey("prototype"))
             {
-                string name = element.Value<string>("name")?.ToLower();
+                string? name = element.Value<string>("name")?.ToLower();
                 if (!string.IsNullOrEmpty(name) && name.Contains("prototype"))
                 {
                     return true;
@@ -90,15 +90,18 @@ namespace Podium_AutoCAD.Filters
 
             if (element.ContainsKey("prototype"))
             {
-                JToken prototypeToken = element["prototype"];
+                JToken? prototypeToken = element.TryGetValue("prototype", out var token) ? token : null;
 
-                if (prototypeToken.Type == JTokenType.Boolean && prototypeToken.Value<bool>())
+                if (prototypeToken != null)
                 {
-                    return true;
-                }
-                if (prototypeToken.Type == JTokenType.Object)
-                {
-                    return true;
+                    if (prototypeToken.Type == JTokenType.Boolean && prototypeToken.Value<bool>())
+                    {
+                        return true;
+                    }
+                    if (prototypeToken.Type == JTokenType.Object)
+                    {
+                        return true;
+                    }
                 }
             }
 

@@ -22,8 +22,8 @@ namespace Podium_AutoCAD.Json
             try
             {
                 // Build a lookup for relationships by targetId
-                ILookup<string, JObject> relationshipsByTargetId = null;
-                if (data.TryGetValue("relationships", out JToken relationshipsToken) && relationshipsToken.Type == JTokenType.Array)
+                ILookup<string, JObject>? relationshipsByTargetId = null;
+                if (data.TryGetValue("relationships", out JToken? relationshipsToken) && relationshipsToken != null && relationshipsToken.Type == JTokenType.Array)
                 {
                     JArray relationshipsArray = (JArray)relationshipsToken;
 

@@ -17,7 +17,7 @@ namespace Podium_AutoCAD.UI
 
     public class PodiumPalette : PaletteSet
     {
-        private static PodiumPalette _instance = null;
+        private static PodiumPalette? _instance = null;
 
         private PodiumPalette() :
              base("PodiumPlatform", "PodiumCmdSpace", new Guid("7E3F2E4A-B6D9-4C5F-8A91-9F0A3B5C0D7E"))

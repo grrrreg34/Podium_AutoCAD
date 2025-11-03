@@ -36,28 +36,40 @@ namespace Podium_AutoCAD.Utils
                 if (placementToken is JObject placementData)
                 {
                     JObject originObj = placementData.SelectToken("origin") as JObject;
+                    if (originObj == null)
+                        continue;
+
                     Point3d origin = new Point3d(
                         originObj.Value<double>("x"),
                         originObj.Value<double>("y"),
                         originObj.Value<double>("z")
                     );
 
+                    JObject xAxisObj = placementData.SelectToken("xAxis") as JObject;
+                    JObject yAxisObj = placementData.SelectToken("yAxis") as JObject;
+                    JObject zAxisObj = placementData.SelectToken("zAxis") as JObject;
+                    if (zAxisObj == null)
+                        continue;
+
+                    if (xAxisObj == null || yAxisObj == null || zAxisObj == null)
+                        continue;
+
                     Vector3d xAxis = new Vector3d(
-                        placementData.SelectToken("xAxis").Value<double>("x"),
-                        placementData.SelectToken("xAxis").Value<double>("y"),
-                        placementData.SelectToken("xAxis").Value<double>("z")
+                        xAxisObj.Value<double>("x"),
+                        xAxisObj.Value<double>("y"),
+                        xAxisObj.Value<double>("z")
                     ).GetNormal();
 
                     Vector3d yAxis = new Vector3d(
-                        placementData.SelectToken("yAxis").Value<double>("x"),
-                        placementData.SelectToken("yAxis").Value<double>("y"),
-                        placementData.SelectToken("yAxis").Value<double>("z")
+                        yAxisObj.Value<double>("x"),
+                        yAxisObj.Value<double>("y"),
+                        yAxisObj.Value<double>("z")
                     ).GetNormal();
 
                     Vector3d zAxis = new Vector3d(
-                        placementData.SelectToken("zAxis").Value<double>("x"),
-                        placementData.SelectToken("zAxis").Value<double>("y"),
-                        placementData.SelectToken("zAxis").Value<double>("z")
+                        zAxisObj.Value<double>("x"),
+                        zAxisObj.Value<double>("y"),
+                        zAxisObj.Value<double>("z")
                     ).GetNormal();
 
                     Matrix3d localTransform = Matrix3d.AlignCoordinateSystem(
@@ -80,12 +92,13 @@ namespace Podium_AutoCAD.Utils
 
         public static bool CreatePodiumElement(
             DetailedExtrusionData extrusionData,
-            JObject jsonData,
             BlockTableRecord btr,
             Transaction tr,
             Database db
         )
         {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
             List<Point3d> points = ConvertOuterLoopToPoints(extrusionData.OuterLoop)
                 .Select(p => new Point3d(p.X, p.Y, 0.0))
                 .ToList();
@@ -154,13 +167,13 @@ namespace Podium_AutoCAD.Utils
             }
             catch (System.Exception ex)
             {
+                ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
                 return false;
             }
         }
 
         public static bool CreateTrackingPolyline(
             DetailedExtrusionData extrusionData,
-            JObject jsonData,
             BlockTableRecord btr,
             Transaction tr,
             Database db
@@ -199,7 +212,7 @@ namespace Podium_AutoCAD.Utils
             // The first point in canonicalPoints is now the WCS anchor (index 2 from rawPoints)
             // --- END UPDATED LOGIC ---
 
-            Polyline poly = null;
+            Polyline? poly = null;
             try
             {
                 poly = new Polyline();
