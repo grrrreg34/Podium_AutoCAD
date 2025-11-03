@@ -1,24 +1,25 @@
 ﻿using Autodesk.AutoCAD.EditorInput;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using System;
 using System.IO;
 using System.Text;
 
-namespace Podium_AutoCAD
+namespace Podium_AutoCAD.Json
 {
+    using CommandMethods = Commands.Commands;
+
     public static class JsonDataLoader
     {
         public static JObject LoadRootJson(Editor ed)
         {
             // 1. Check if the file path has been set 
-            if (string.IsNullOrEmpty(Commands.SelectedJsonPath))
+            if (string.IsNullOrEmpty(CommandMethods.SelectedJsonPath))
             {
                 ed.WriteMessage("\nError: No Json filepath has been set yet. Please run PODIUM_SETFILEPATH.");
                 return null;
             }
 
-            string jsonFilePath = Commands.SelectedJsonPath;
+            string jsonFilePath = CommandMethods.SelectedJsonPath;
 
             // 2. Check if the file exists
             if (!File.Exists(jsonFilePath))
@@ -33,7 +34,7 @@ namespace Podium_AutoCAD
                 string jsonText = File.ReadAllText(jsonFilePath, Encoding.UTF8);
                 return JObject.Parse(jsonText);
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
                 ed.WriteMessage($"\nError loading or parsing JSON: {ex.Message}");
                 return null;
@@ -42,7 +43,7 @@ namespace Podium_AutoCAD
 
         public static void SaveModifiedJson(JObject jsonRoot, Editor ed)
         {
-            string originalPath = Commands.SelectedJsonPath;
+            string originalPath = CommandMethods.SelectedJsonPath;
             if (string.IsNullOrEmpty(originalPath)) return;
 
             try
@@ -56,7 +57,7 @@ namespace Podium_AutoCAD
                 // 1. Create the JsonSerializer with desired formatting
                 JsonSerializer serializer = new JsonSerializer
                 {
-                    Formatting = Newtonsoft.Json.Formatting.Indented,
+                    Formatting = Formatting.Indented,
                 };
 
                 // 2. Use a StreamWriter/StreamWriter to serialize the object to a string
@@ -70,7 +71,7 @@ namespace Podium_AutoCAD
 
                 ed.WriteMessage($"\n\nJSON file successfully updated and saved to:\n{newFilePath}");
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
                 ed.WriteMessage($"\nFATAL ERROR: Could not save modified JSON file: {ex.Message}");
             }

@@ -1,14 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
-using Autodesk.AutoCAD.Geometry;
-using System.Linq;
+﻿using Newtonsoft.Json.Linq;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 
-namespace Podium_AutoCAD
+namespace Podium_AutoCAD.Json
 {
     public static class JsonHelper
     {

@@ -1,10 +1,10 @@
-﻿using Autodesk.AutoCAD.Colors;
+﻿using Podium_AutoCAD.Constants;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
-using PodiumLogic.Constants;
 
-namespace PodiumLogic.Utils
+namespace Podium_AutoCAD.Utils
 {
+    using AcColor = Autodesk.AutoCAD.Colors.Color;
     public class PropertyHelper
     {
         public const string ORIG_CENTER_MARKER = "ORIG_CENTER";
@@ -34,7 +34,7 @@ namespace PodiumLogic.Utils
             }
         }
 
-        public static ObjectId CheckOrCreateLayer(Transaction tr, Database db, string layerName, Color color)
+        public static ObjectId CheckOrCreateLayer(Transaction tr, Database db, string layerName, AcColor color)
         {
             LayerTable lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
 
@@ -60,22 +60,5 @@ namespace PodiumLogic.Utils
                 }
             }
         }
-
-        public static void RegisterAppName(Transaction tr, Database db, string appName)
-        {
-            RegAppTable rat = (RegAppTable)tr.GetObject(db.RegAppTableId, OpenMode.ForRead);
-
-            if (!rat.Has(appName))
-            {
-                rat.UpgradeOpen();
-                using (RegAppTableRecord ratr = new RegAppTableRecord { Name = appName })
-                {
-                    rat.Add(ratr);
-                    tr.AddNewlyCreatedDBObject(ratr, true);
-                }
-                rat.DowngradeOpen();
-            }
-        }
-        
     }
 }

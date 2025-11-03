@@ -1,5 +1,4 @@
-﻿using Autodesk.AutoCAD.DatabaseServices;
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using PodiumLogic.Data;
 using PodiumLogic.Mappers;
 using PodiumLogic.Utils;

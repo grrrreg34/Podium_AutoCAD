@@ -364,5 +364,95 @@ namespace PodiumLogic.Processing
                 }
             }
         }
+       
+        public static bool HasPlacementChanged(
+        Polyline poly,
+        OriginalPlacementData originalData,
+        double tolerance = 1e-6
+        )
+        {
+            if (!originalData.IsValid) return true;
+
+            // 1. CHECK TRANSLATION (Centroid Comparison)
+            Point3d currentCenter = GetCentroidWCS(poly);
+
+            // Use tolerance to compare distances (fastest check)
+            if (currentCenter.DistanceTo(originalData.Center) > tolerance)
+            {
+                // ed.WriteMessage($"\nDEBUG: Translation changed for {originalData.Id}");
+                return true;
+            }
+
+            // 2. CHECK ROTATION and SCALE (P0-P1 Vector Comparison)
+
+            // Get the current P0 and P1 points. These must exist if the polyline was created correctly.
+            Point3d currentP0 = poly.GetPoint3dAt(0);
+            Point3d currentP1 = poly.GetPoint3dAt(1);
+
+            // Calculate original and current vectors (P1 - P0)
+            Vector3d originalVector = originalData.P1.GetVectorTo(originalData.P0);
+            Vector3d currentVector = currentP1.GetVectorTo(currentP0);
+
+            // Check for rotation (Angle)
+            if (Math.Abs(originalVector.GetAngleTo(currentVector)) > tolerance)
+            {
+                // ed.WriteMessage($"\nDEBUG: Rotation changed for {originalData.Id}");
+                return true;
+            }
+
+            // Check for scale (Length)
+            if (Math.Abs(originalVector.Length - currentVector.Length) > tolerance)
+            {
+                // ed.WriteMessage($"\nDEBUG: Scale changed for {originalData.Id}");
+                return true;
+            }
+
+            // No significant change detected
+            return false;
+        }
+
+        public static Point3d GetCentroidWCS(Polyline poly)
+        {
+            // 1. Calculate the Centroid in Local/Object Space (OCS)
+
+            double area = 0.0;
+            double sumX = 0.0;
+            double sumY = 0.0;
+
+            // Iterate over vertices using 2D geometry for polyline
+            for (int i = 0; i < poly.NumberOfVertices; i++)
+            {
+                // Get the vertex coordinates in OCS (no transform applied)
+                Point2d p_i = poly.GetPoint2dAt(i);
+                Point2d p_i_plus_1 = poly.GetPoint2dAt((i + 1) % poly.NumberOfVertices);
+
+                double term = (p_i.X * p_i_plus_1.Y) - (p_i_plus_1.X * p_i.Y);
+                area += term;
+                sumX += (p_i.X + p_i_plus_1.X) * term;
+                sumY += (p_i.Y + p_i_plus_1.Y) * term;
+            }
+
+            area /= 2.0;
+
+            if (Math.Abs(area) < 1e-6)
+            {
+                // Handle zero area (e.g., return the first point as a fallback)
+                return poly.GetPoint3dAt(0);
+            }
+
+            double cx_local = sumX / (6.0 * area);
+            double cy_local = sumY / (6.0 * area);
+
+            // Centroid in local space (Z is 0 for 2D polyline)
+            Point3d localCentroid = new Point3d(cx_local, cy_local, 0.0);
+
+            // 2. Transform the Local Centroid to WCS using the Polyline's ECS matrix
+            Matrix3d ecsToWcs = poly.Ecs;
+
+            Point3d wcsCentroid = localCentroid.TransformBy(ecsToWcs);
+
+            return wcsCentroid;
+        }
+
     }
 }

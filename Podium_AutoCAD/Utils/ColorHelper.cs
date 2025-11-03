@@ -1,21 +1,17 @@
 ﻿using Autodesk.AutoCAD.Colors;
 using Newtonsoft.Json.Linq;
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace PodiumLogic.Utils
+namespace Podium_AutoCAD.Utils
 {
+    using AcColor = Autodesk.AutoCAD.Colors.Color;
     public static class ColorHelper
     {
-        public static Color HexToAcadColor(string hexString)
+        public static AcColor HexToAcadColor(string hexString)
         {
             if (string.IsNullOrEmpty(hexString) || hexString.Length < 6)
             {
-                return Color.FromColorIndex(ColorMethod.ByColor, 256);
+                return AcColor.FromColorIndex(ColorMethod.ByColor, 256);
             }
 
             string hex = hexString.TrimStart('#');
@@ -26,11 +22,11 @@ namespace PodiumLogic.Utils
                 byte g = byte.Parse(hex.Substring(2, 2), NumberStyles.HexNumber);
                 byte b = byte.Parse(hex.Substring(4, 2), NumberStyles.HexNumber);
 
-                return Color.FromRgb(r, g, b);
+                return AcColor.FromRgb(r, g, b);
             }
             catch (FormatException)
             {
-                return Color.FromColorIndex(ColorMethod.ByColor, 256);
+                return AcColor.FromColorIndex(ColorMethod.ByColor, 256);
             }
         }
 

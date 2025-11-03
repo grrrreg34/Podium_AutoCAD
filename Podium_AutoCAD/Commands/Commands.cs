@@ -3,19 +3,18 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
-using System;
-using System.IO;
-using PodiumLogic.Data;
-using PodiumLogic.Processing;
-using PodiumLogic.Utils;
-using static Podium_AutoCAD.JsonHelper;
-using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using Podium_AutoCAD.Data;
+using Podium_AutoCAD.Utils;
+using Podium_AutoCAD.Filters;
 using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
+using Podium_AutoCAD.Commands;
+using Podium_AutoCAD.UI;
+using Podium_AutoCAD.Json;
 
-[assembly: CommandClass(typeof(Podium_AutoCAD.Commands))]
-[assembly: ExtensionApplication(typeof(Podium_AutoCAD.Commands))]
+[assembly: CommandClass(typeof(Commands))]
+[assembly: ExtensionApplication(typeof(Commands))]
 
-namespace Podium_AutoCAD
+namespace Podium_AutoCAD.Commands
 {
     public enum GenerationMode
     {
@@ -78,8 +77,8 @@ namespace Podium_AutoCAD
                 Filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*"
             };
 
-            var ed = AcadApp.DocumentManager.MdiActiveDocument.Editor;
-            System.Windows.Forms.IWin32Window acadOwner = new AcadWin32Window(AcadApp.MainWindow.Handle);
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+            IWin32Window acadOwner = new AcadWin32Window(Autodesk.AutoCAD.ApplicationServices.Core.Application.MainWindow.Handle);
 
             if (openDialog.ShowDialog(acadOwner) == DialogResult.OK)
             {
@@ -95,12 +94,12 @@ namespace Podium_AutoCAD
 
         private static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
         {
-            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
             var ed = doc.Editor;
 
             ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
-            AcadApp.UpdateScreen();
+            Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
             ProgressMeter dataLoadProgress = new ProgressMeter();
             List<IDrawableData> allDataToDraw = null;
@@ -109,7 +108,7 @@ namespace Podium_AutoCAD
             try
             {
                 dataLoadProgress.Start("Reading and Mapping JSON Data...");
-                AcadApp.UpdateScreen();
+                Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
                 data = JsonDataLoader.LoadRootJson(ed);
                 if (data == null)
@@ -185,16 +184,6 @@ namespace Podium_AutoCAD
                                         PodiumProcessor.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
                                     }
                                 }
-
-                                //if (success)
-                                //{
-                                //    ed.WriteMessage($"\nDEBUG: Element {item.Id} SUCCEEDED.");
-                                //}
-                                //else
-                                //{
-                                //    ed.WriteMessage($"\nDEBUG: Element {item.Id} FAILED silently (check inner logic).");
-                                //}
-                                //AcadApp.UpdateScreen();
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -213,14 +202,7 @@ namespace Podium_AutoCAD
                                 elementCreationProgress.MeterProgress();
                             }
                         }
-
-                        //ed.WriteMessage("\nDEBUG: Attempting Transaction Commit...");
-                        //AcadApp.UpdateScreen();
-
                         tr.Commit();
-
-                        //ed.WriteMessage("\nDEBUG: Transaction Committed successfully.");
-                        //AcadApp.UpdateScreen();
                     }
 
                     ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
@@ -234,7 +216,6 @@ namespace Podium_AutoCAD
             finally
             {
                 elementCreationProgress.Stop();
-                //AcadApp.UpdateScreen();
             }
         }
 
@@ -253,7 +234,7 @@ namespace Podium_AutoCAD
         [CommandMethod("PODIUM_CHECKPLACEMENT", CommandFlags.Modal)]
         public static void CheckPlacement()
         {
-            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
             var ed = doc.Editor;
             int changedCount = 0;
@@ -285,12 +266,11 @@ namespace Podium_AutoCAD
                         if (!originalData.IsValid) continue;
 
                         // 3. CALCULATE CURRENT VALUES
-                        //Point3d currentCenter = PolylineHelpers.GetCentroidWCS(poly);
                         Point3d currentP0 = poly.GetPoint3dAt(0);
                         Point3d currentP1 = poly.GetPoint3dAt(1);
 
                         // 4. CHECK FOR CHANGE
-                        if (PolylineHelpers.HasPlacementChanged(poly, originalData))
+                        if (PodiumProcessor.HasPlacementChanged(poly, originalData))
                         {
                             changedCount++;
 
@@ -304,7 +284,6 @@ namespace Podium_AutoCAD
                             Vector3d currentVector = currentP0.GetVectorTo(currentP1);
 
                             // C. Rotation Delta (SIGNED Angle change in Radians)
-                            // 1. Calculate the raw angle required to rotate originalVector TO currentVector (Original Order)
                             double rawDelta = originalVector.GetAngleTo(currentVector, Vector3d.ZAxis);
 
                             double rotationDeltaRad = rawDelta;
@@ -325,13 +304,13 @@ namespace Podium_AutoCAD
                                 scaleFactor = lengthCurrent / lengthOriginal;
                             }
 
-                            // 6. LOG CHANGES 
-                            ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
-                            ed.WriteMessage($"  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}");
-                            ed.WriteMessage($"  Center (CURRENT):  X:{currentP0.X:F3}, Y:{currentP0.Y:F3}");
-                            ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
-                            ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
-                            ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
+                            //// 6. LOG CHANGES 
+                            //ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
+                            //ed.WriteMessage($"  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}");
+                            //ed.WriteMessage($"  Center (CURRENT):  X:{currentP0.X:F3}, Y:{currentP0.Y:F3}");
+                            //ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
+                            //ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
+                            //ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
 
                             // 7. UPDATE THE IN-MEMORY JSON COPY
                             bool jsonUpdated = JsonHelper.UpdateElementPlacementInJson(
@@ -379,14 +358,14 @@ namespace Podium_AutoCAD
                 ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
             }
         }
-        public class AcadWin32Window : System.Windows.Forms.IWin32Window
+        public class AcadWin32Window : IWin32Window
         {
-            private readonly System.IntPtr _handle;
-            public AcadWin32Window(System.IntPtr handle)
+            private readonly nint _handle;
+            public AcadWin32Window(nint handle)
             {
                 _handle = handle;
             }
-            public System.IntPtr Handle => _handle;
+            public nint Handle => _handle;
         }
     }
 }
