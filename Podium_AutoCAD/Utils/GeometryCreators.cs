@@ -1,8 +1,13 @@
-﻿using Autodesk.AutoCAD.Colors;
+﻿using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
+using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Data;
+using Podium_AutoCAD.Json;
+using System.Windows.Automation;
 
 namespace Podium_AutoCAD.Utils
 {
@@ -11,6 +16,137 @@ namespace Podium_AutoCAD.Utils
 
     public static class GeometryCreators
     {
+        public static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
+        {
+            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
+            var db = doc.Database;
+            var ed = doc.Editor;
+
+            ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
+            Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
+
+            ProgressMeter dataLoadProgress = new();
+            List<IDrawableData> allDataToDraw = new() { };
+            JObject? data = null;
+
+            try
+            {
+                dataLoadProgress.Start("Reading and Mapping JSON Data...");
+                Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
+
+                data = JsonDataLoader.LoadRootJson(ed);
+                if (data == null)
+                {
+                    return;
+                }
+
+                // Assign result of GetMappedData to the list
+                allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
+
+                if (allDataToDraw.Count == 0)
+                {
+                    ed.WriteMessage("\nNo drawable elements found in JSON file.");
+                    return;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\nFATAL ERROR during data mapping: {ex.Message}");
+                return;
+            }
+            finally
+            {
+                dataLoadProgress.Stop();
+            }
+
+            ProgressMeter elementCreationProgress = new();
+            int totalItems = allDataToDraw.Count;
+            int processedCount = 0;
+
+            string entityType = mode == GenerationMode.Solid ? "Solids" : "Polylines";
+
+            elementCreationProgress.Start($"Creating AutoCAD {entityType}");
+            elementCreationProgress.SetLimit(totalItems);
+
+            try
+            {
+                using DocumentLock docLock = doc.LockDocument();
+                {
+                    PropertyHelpers.EnsureRegAppExists(db, ed);
+
+                    using (Transaction tr = db.TransactionManager.StartTransaction())
+                    {
+                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+
+                        foreach (IDrawableData item in allDataToDraw)
+                        {
+                            if (!filter(item))
+                            {
+                                elementCreationProgress.MeterProgress();
+                                continue;
+                            }
+
+                            try
+                            {
+                                if (item is DetailedExtrusionData extrusionData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                    }
+                                    else if (mode == GenerationMode.PolylineOnly)
+                                    {
+                                        if (extrusionData.OuterLoop == null || extrusionData.Id == null)
+                                        {
+                                            //doc.Editor.WriteMessage($"\nWARNING: Skipping element due to missing outer loop or ID.");
+                                            continue;
+                                        }
+                                        //if (CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
+                                        if (CreateBlockElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+                                else if (item is DetailedPolyline3dData polylineData)
+                                {
+                                    if (mode != GenerationMode.Solid)
+                                    {
+                                        DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                    }
+                                }
+                            }
+                            catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
+                            {
+                                ed.WriteMessage("\nOperation cancelled by user (ESC). Changes aborted.");
+                                tr.Abort();
+                                elementCreationProgress.Stop();
+                                return;
+                            }
+                            catch
+                            {
+                                continue;
+                            }
+                            finally
+                            {
+                                elementCreationProgress.MeterProgress();
+                            }
+                        }
+                        tr.Commit();
+                    }
+
+                    ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
+                    ed.WriteMessage($"\nSuccessfully created {processedCount} {entityType}.");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
+            }
+            finally
+            {
+                elementCreationProgress.Stop();
+            }
+        }
+
         public static bool CreatePodiumElement(
             DetailedExtrusionData extrusionData,
             BlockTableRecord btr,
@@ -93,138 +229,6 @@ namespace Podium_AutoCAD.Utils
             }
         }
 
-        public static bool CreateTrackingPolyline(
-            DetailedExtrusionData extrusionData,
-            BlockTableRecord btr,
-            Transaction tr,
-            Database db
-        )
-        {
-            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
-
-            if (extrusionData?.OuterLoop == null)
-            {
-                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData?.Id ?? "Unknown"} - Null Extrusion Data.");
-                return false;
-            }
-
-            // 1. GET RAW POINTS (still projecting to Z=0)
-            List<Point3d> rawPoints = GeometryHelpers.ConvertOuterLoopToPoints(extrusionData.OuterLoop)
-                .Select(p => new Point3d(p.X, p.Y, 0.0))
-                .ToList();
-
-            if (rawPoints.Count < 2)
-            {
-                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Anchor at index 2 cannot be found.");
-                return false;
-            }
-
-            Polyline? poly = null;
-            try
-            {
-                poly = new Polyline();
-
-                poly.Elevation = 0.0;
-                bool insertStartPoint = false;
-
-                // Check if rawPoints already contains (0,0). We only need to check the first point for simplicity
-                // if the profile is guaranteed to be ordered. If not, a full list check is required.
-                // We'll assume the profile is ordered, so we check rawPoints[0].
-                if (rawPoints.Count == 0 || rawPoints[0].X != 0.0 || rawPoints[0].Y != 0.0)
-                {
-                    // The profile does not start at (0,0) or is empty. We must insert (0,0).
-                    insertStartPoint = true;
-                }
-
-                int currentPolyIndex = 0;
-                int rawPointStartIndex = 0;
-
-                if (insertStartPoint)
-                {
-                    // Scenario 2: Profile is offset. Start at (0,0).
-                    // The polyline starts with the extra vertex.
-                    poly.AddVertexAt(0, new Point2d(0.0, 0.0), 0.0, 0.0, 0.0);
-
-                    // Subsequent rawPoints will be added starting at index 1.
-                    currentPolyIndex = 1;
-                    rawPointStartIndex = 0;
-                }
-                else
-                {
-                    // Scenario 1: rawPoints[0] is (0,0). Start with rawPoints[0].
-                    // The polyline starts directly with the first raw point.
-                    // NOTE: This handles the case where rawPoints is empty (Count=0) by falling through to the loop and failing the < 2 check.
-                    currentPolyIndex = 0;
-                    rawPointStartIndex = 0;
-                }
-                // This loop handles both scenarios correctly based on the initialized currentPolyIndex and rawPointStartIndex
-                for (int i = rawPointStartIndex; i < rawPoints.Count; i++)
-                {
-                    poly.AddVertexAt(currentPolyIndex, new Point2d(rawPoints[i].X, rawPoints[i].Y), 0.0, 0.0, 0.0);
-                    currentPolyIndex++; // Increment the index for the next vertex
-                }
-
-
-                poly.Closed = true;
-
-                if (poly.NumberOfVertices < 2)
-                {
-                    ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Polyline creation failed (Vertices < 2).");
-                    poly.Dispose();
-                    return false;
-                }
-
-                // 3. Apply Transform
-                Matrix3d finalTransform = Matrix3d.Identity;
-                if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
-                {
-                    finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusionData.PlacementDataList);
-                }
-
-                // The polyline's P0 is currently at 'wcsAnchor' WCS coordinates.
-                // We need to translate the whole shape so its P0 is at WCS (0,0,0) before applying the transform.
-
-                // Translation to Origin: Move the polyline's P0 (at wcsAnchor) to WCS (0,0,0)
-                //Matrix3d translationToOrigin = Matrix3d.Displacement(Point3d.Origin - wcsAnchor);
-                //poly.TransformBy(translationToOrigin);
-
-                // Final Transform: Apply the full placement matrix from the JSON (rotation/scale/translation)
-                poly.TransformBy(finalTransform);
-
-                // 4. Apply Layer, Color, and Add to Database
-                AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
-                string layerName = "Podium_" + ((string)extrusionData.Type ?? "Default");
-
-                ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
-                poly.LayerId = layerId;
-                poly.Color = ColorHelper.HexToAcadColor("#32CD32");
-
-                btr.AppendEntity(poly);
-                tr.AddNewlyCreatedDBObject(poly, true);
-
-                // 5. Attach Tracking Data
-                string elementId = extrusionData.Id;
-
-                Point3d currentP0 = poly.GetPoint3dAt(0);
-                Point3d currentP1 = poly.GetPoint3dAt(1);
-                Point3d currentCenter = currentP0;
-
-                PlacementHelpers.AttachOriginalPlacementData(poly, elementId, currentCenter, currentP0, currentP1);
-
-                return true;
-            }
-            catch (System.Exception ex)
-            {
-                ed.WriteMessage($"\n*** DEBUG CRASH: {extrusionData.Id} FAILED: {ex.Message} ***");
-                if (poly != null && poly.ObjectId.IsNull) poly.Dispose();
-                return false;
-            }
-            finally
-            {
-                if (poly != null && poly.ObjectId.IsNull) poly.Dispose();
-            }
-        }
-
         public static void DrawPolyline3dWithTransforms(
             DetailedPolyline3dData polylineData,
             JObject jsonData,
@@ -274,6 +278,101 @@ namespace Podium_AutoCAD.Utils
                     }
                 }
             }
+        }
+        
+        public static ObjectId CreateBlockDefinition(
+            DetailedExtrusionData extrusionData,
+            Transaction tr,
+            Database db
+        )
+        {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+            List<Point3d> rawPoints = GeometryHelpers
+                .ConvertOuterLoopToPoints(extrusionData.OuterLoop)
+                .Select(p => new Point3d(p.X, p.Y, 0.0))
+                .ToList();
+
+            if (rawPoints.Count < 3)
+            {
+                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Block skipped.");
+                return ObjectId.Null;
+            }
+
+            string geometryHash = GeometryHelpers.CalculatePolylineHash(rawPoints);
+            string blockName = $"PODIUM_PROF_{geometryHash}";
+
+            BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+
+            if (bt.Has(blockName))
+            {
+                return bt[blockName];
+            }
+
+            bt.UpgradeOpen();
+
+            BlockTableRecord newBlockDef = new BlockTableRecord
+            {
+                Name = blockName,
+                Origin = Point3d.Origin
+            };
+
+            ObjectId blockDefId = bt.Add(newBlockDef);
+            tr.AddNewlyCreatedDBObject(newBlockDef, true);
+
+            Polyline poly = new Polyline();
+            for (int i = 0; i < rawPoints.Count; i++)
+            {
+                poly.AddVertexAt(i, new Point2d(rawPoints[i].X, rawPoints[i].Y), 0, 0, 0);
+            }
+            poly.Closed = true;
+
+            newBlockDef.AppendEntity(poly);
+            tr.AddNewlyCreatedDBObject(poly, true);
+
+            return blockDefId;
+        }
+
+        public static bool CreateBlockElement(
+            DetailedExtrusionData extrusionData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            ObjectId blockDefId = CreateBlockDefinition(extrusionData, tr, db);
+
+            if (blockDefId.IsNull)
+            {
+                return false;
+            }
+
+            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+            string layerName = "Podium_" + (extrusionData.Type ?? "Default");
+            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+
+            Matrix3d finalTransform = Matrix3d.Identity;
+            if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
+            {
+                finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusionData.PlacementDataList);
+            }
+
+            string elementId = extrusionData.Id;
+
+            BlockReference blockRef = new BlockReference(Point3d.Origin, blockDefId);
+            {
+                blockRef.LayerId = layerId;
+                blockRef.Color = AcColor.FromRgb(0, 255, 0);
+
+                blockRef.TransformBy(finalTransform);
+
+                btr.AppendEntity(blockRef);
+                tr.AddNewlyCreatedDBObject(blockRef, true);
+
+                PlacementHelpers.SaveOriginalMatrix(blockRef, tr, finalTransform, elementId);
+            }
+
+            return true;
         }
     }
 }

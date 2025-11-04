@@ -10,6 +10,7 @@ using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.UI;
 using Podium_AutoCAD.Json;
+using static Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
 [assembly: CommandClass(typeof(Commands))]
 [assembly: ExtensionApplication(typeof(Commands))]
@@ -28,7 +29,6 @@ namespace Podium_AutoCAD.Commands
 
     public class Commands : IExtensionApplication
     {
-        // Static fields for state management
         private static string _selectedJsonPath = string.Empty;
         private static string _bearerToken = string.Empty;
         private const double PositionTolerance = 1e-4;
@@ -45,16 +45,11 @@ namespace Podium_AutoCAD.Commands
             private set { _bearerToken = value; }
         }
 
-        // --- IExtensionApplication Members ---
         public void Initialize()
         {
         }
 
         public void Terminate() { }
-
-        // ----------------------------------------------------------------------------------
-        // COMMAND METHOD DEFINITIONS
-        // ----------------------------------------------------------------------------------
 
         [CommandMethod("PODIUM_SHOWPANEL", CommandFlags.Modal)]
         public static void ShowPodiumPanelCommand()
@@ -91,141 +86,16 @@ namespace Podium_AutoCAD.Commands
             }
         }
 
-        private static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
-        {
-            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
-            var db = doc.Database;
-            var ed = doc.Editor;
-
-            ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
-            Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
-
-            ProgressMeter dataLoadProgress = new ();
-            List<IDrawableData> allDataToDraw = new() { };
-            JObject? data = null;
-
-            try
-            {
-                dataLoadProgress.Start("Reading and Mapping JSON Data...");
-                Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
-
-                data = JsonDataLoader.LoadRootJson(ed);
-                if (data == null)
-                {
-                    return;
-                }
-
-                // Assign result of GetMappedData to the list
-                allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
-
-                if (allDataToDraw.Count == 0)
-                {
-                    ed.WriteMessage("\nNo drawable elements found in JSON file.");
-                    return;
-                }
-            }
-            catch (System.Exception ex)
-            {
-                ed.WriteMessage($"\nFATAL ERROR during data mapping: {ex.Message}");
-                return;
-            }
-            finally
-            {
-                dataLoadProgress.Stop();
-            }
-
-            ProgressMeter elementCreationProgress = new ();
-            int totalItems = allDataToDraw.Count;
-            int processedCount = 0;
-
-            string entityType = mode == GenerationMode.Solid ? "Solids" : "Polylines";
-
-            elementCreationProgress.Start($"Creating AutoCAD {entityType}");
-            elementCreationProgress.SetLimit(totalItems);
-
-            try
-            {
-                using DocumentLock docLock = doc.LockDocument();
-                {
-                    PropertyHelpers.EnsureRegAppExists(db, ed);
-
-                    using (Transaction tr = db.TransactionManager.StartTransaction())
-                    {
-                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-
-                        foreach (IDrawableData item in allDataToDraw)
-                        {
-                            if (!filter(item))
-                            {
-                                elementCreationProgress.MeterProgress();
-                                continue;
-                            }
-
-                            try
-                            {
-                                if (item is DetailedExtrusionData extrusionData)
-                                {
-                                    if (mode == GenerationMode.Solid)
-                                    {
-                                        if (GeometryCreators.CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
-                                    }
-                                    else if (mode == GenerationMode.PolylineOnly)
-                                    {
-                                        if (GeometryCreators.CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
-                                    }
-                                }
-                                else if (item is DetailedPolyline3dData polylineData)
-                                {
-                                    if (mode != GenerationMode.Solid)
-                                    {
-                                        GeometryCreators.DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
-                                    }
-                                }
-                            }
-                            catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
-                            {
-                                ed.WriteMessage("\nOperation cancelled by user (ESC). Changes aborted.");
-                                tr.Abort();
-                                elementCreationProgress.Stop();
-                                return;
-                            }
-                            catch
-                            {
-                                continue;
-                            }
-                            finally
-                            {
-                                elementCreationProgress.MeterProgress();
-                            }
-                        }
-                        tr.Commit();
-                    }
-
-                    ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
-                    ed.WriteMessage($"\nSuccessfully created {processedCount} {entityType}.");
-                }
-            }
-            catch (System.Exception ex)
-            {
-                ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
-            }
-            finally
-            {
-                elementCreationProgress.Stop();
-            }
-        }
-
         [CommandMethod("PODIUM_GENERATEALLELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateAllElements()
         {
-            GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
+            GeometryCreators.GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
         }
 
         [CommandMethod("PODIUM_GENERATEBUILDINGSECTIONS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateTrackingPolylines()
         {
-            GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
+            GeometryCreators.GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
         }
 
         [CommandMethod("PODIUM_CHECKPLACEMENT", CommandFlags.Modal)]
@@ -238,14 +108,13 @@ namespace Podium_AutoCAD.Commands
 
             ed.WriteMessage("\n--- Starting Placement Check & JSON Update ---");
 
-            // 1. LOAD JSON using the shared loader
             JObject jsonRoot = JsonDataLoader.LoadRootJson(ed);
             if (jsonRoot == null) return;
 
             using (DocumentLock docLock = doc.LockDocument())
             using (Transaction tr = db.TransactionManager.StartTransaction())
             {
-                BlockTable? bt = tr.GetObject(db.BlockTableId, OpenMode.ForRead) as BlockTable;
+                BlockTable? bt = tr.GetObject(db.BlockTableId, ForRead) as BlockTable;
 
                 if (bt == null)
                 {
@@ -253,7 +122,7 @@ namespace Podium_AutoCAD.Commands
                     return;
                 }
 
-                BlockTableRecord? btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead) as BlockTableRecord;
+                BlockTableRecord? btr = tr.GetObject(bt[BlockTableRecord.ModelSpace], ForRead) as BlockTableRecord;
 
                 if (btr == null)
                 {
@@ -264,101 +133,66 @@ namespace Podium_AutoCAD.Commands
                 foreach (ObjectId objId in btr)
                 {
                     var objClass = objId.ObjectClass;
-                    if (objClass == null || objClass.Name != "AcDbPolyline") continue;
+                    if (objClass == null || objClass.Name != "AcDbBlockReference") continue;
 
-                    Polyline? poly = null;
+                    BlockReference? blockRef = null;
                     try
                     {
-                        poly = tr.GetObject(objId, OpenMode.ForRead) as Polyline;
-                        if (poly == null || poly.NumberOfVertices < 2) continue;
+                        blockRef = tr.GetObject(objId, ForRead) as BlockReference;
+                        if (blockRef == null) continue;
 
-                        // 2. RETRIEVE ORIGINAL DATA (from XData)
-                        OriginalPlacementData originalData = PlacementHelpers.GetOriginalPlacementData(poly, tr);
-                        if (!originalData.IsValid) continue;
+                        BlockTableRecord blockDef = (BlockTableRecord)tr.GetObject(blockRef.BlockTableRecord, OpenMode.ForRead);
+                        if (!blockDef.Name.StartsWith("PODIUM_")) continue;
 
-                        // 3. CALCULATE CURRENT VALUES
-                        Point3d currentP0 = poly.GetPoint3dAt(0);
-                        Point3d currentP1 = poly.GetPoint3dAt(1);
+                        OriginalPlacementData originalData = PlacementHelpers.GetOriginalPlacementData(blockRef, tr);
+                        Matrix3d currentTransform = blockRef.BlockTransform;
 
-                        // 4. CHECK FOR CHANGE
-                        if (PlacementHelpers.HasPlacementChanged(poly, originalData))
+                        if (PlacementHelpers.HasPlacementChanged(currentTransform, originalData.OriginalMatrix))
                         {
                             changedCount++;
 
-                            // 5. CALCULATE ALL DELTAS (Translation, Rotation, Scale)
+                            Matrix3d deltaTransform = currentTransform * originalData.OriginalMatrix.Inverse();
 
-                            // A. Translation Delta (Centroid-based, for stable placement anchoring)
-                            Vector3d translationDelta = originalData.Center.GetVectorTo(currentP0);
+                            // Extract rotation part from the current transform
+                            CoordinateSystem3d cs = currentTransform.CoordinateSystem3d;
+                            Matrix3d rotationOnly = Matrix3d.AlignCoordinateSystem(
+                                Point3d.Origin,
+                                Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis,
+                                Point3d.Origin,
+                                cs.Xaxis, cs.Yaxis, cs.Zaxis
+                            );
 
-                            // B. Orientation Vectors (P0 to P1 - Standard direction)
-                            Vector3d originalVector = originalData.P0.GetVectorTo(originalData.P1);
-                            Vector3d currentVector = currentP0.GetVectorTo(currentP1);
-
-                            // C. Rotation Delta (SIGNED Angle change in Radians)
-                            double rawDelta = originalVector.GetAngleTo(currentVector, Vector3d.ZAxis);
-
-                            double rotationDeltaRad = rawDelta;
-
-                            // D. Scale Factor (Length ratio)
-                            double lengthOriginal = originalVector.Length;
-                            double lengthCurrent = currentVector.Length;
-
-                            double scaleFactor;
-                            if (lengthOriginal < 1e-8)
-                            {
-                                ed.WriteMessage($"\n  !!! WARNING: Original reference vector length is near zero ({lengthOriginal:F8}). Assuming no change. !!!");
-                                rotationDeltaRad = 0.0;
-                                scaleFactor = 1.0;
-                            }
-                            else
-                            {
-                                scaleFactor = lengthCurrent / lengthOriginal;
-                            }
-
-                            //// 6. LOG CHANGES 
-                            //ed.WriteMessage($"\n\n!!! PLACEMENT CHANGED: {originalData.Id} (Handle: {poly.Handle}) !!!");
-                            //ed.WriteMessage($"  Center (ORIGINAL): X:{originalData.Center.X:F3}, Y:{originalData.Center.Y:F3}");
-                            //ed.WriteMessage($"  Center (CURRENT):  X:{currentP0.X:F3}, Y:{currentP0.Y:F3}");
-                            //ed.WriteMessage($"  TRANSLATION DELTA: X:{translationDelta.X:F6}, Y:{translationDelta.Y:F6}, Z:{translationDelta.Z:F6}");
-                            //ed.WriteMessage($"  ROTATION DELTA (Deg): {rotationDeltaRad * (180.0 / System.Math.PI):F4}");
-                            //ed.WriteMessage($"  SCALE FACTOR: {scaleFactor:F6}");
-
-                            // 7. UPDATE THE IN-MEMORY JSON COPY
                             bool jsonUpdated = JsonHelper.UpdateElementPlacementInJson(
                                 ref jsonRoot,
                                 originalData.Id,
-                                translationDelta,
-                                rotationDeltaRad,
-                                scaleFactor,
-                                currentP0,
+                                deltaTransform,
+                                rotationOnly,
                                 ed
                             );
 
                             if (jsonUpdated)
                             {
-                                ed.WriteMessage($"  -> JSON Placement successfully updated for {originalData.Id}.");
+                                ed.WriteMessage($"\n  -> JSON Placement successfully updated for {originalData.Id}.");
                             }
                             else
                             {
-                                ed.WriteMessage($"  -> WARNING: Failed to find/update JSON placement for {originalData.Id}.");
+                                ed.WriteMessage($"\n  -> WARNING: Failed to find/update JSON placement for {originalData.Id}.");
                             }
 
-                            // 8. Visual Feedback in CAD
-                            poly.UpgradeOpen();
-                            poly.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 1);
-                            poly.DowngradeOpen();
+                            blockRef.UpgradeOpen();
+                            blockRef.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 1);
+                            blockRef.DowngradeOpen();
                         }
                     }
                     catch (System.Exception ex)
                     {
-                        ed.WriteMessage($"\nError processing entity {objId.Handle}: {ex.Message}");
+                        ed.WriteMessage($"\nError processing BlockReference {objId.Handle}: {ex.Message}");
                     }
                 }
 
                 tr.Commit();
-            } // End of Transaction
+            }
 
-            // 9. SAVE THE MODIFIED JSON (Outside the transaction)
             if (changedCount > 0)
             {
                 ed.WriteMessage($"\n\n{changedCount} elements had placement changes. Saving modified JSON...");
@@ -369,6 +203,7 @@ namespace Podium_AutoCAD.Commands
                 ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
             }
         }
+
         public class AcadWin32Window(nint handle) : IWin32Window
         {
             public nint Handle

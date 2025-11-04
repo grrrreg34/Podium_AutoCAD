@@ -7,8 +7,6 @@ namespace Podium_AutoCAD.Utils
     using AcColor = Autodesk.AutoCAD.Colors.Color;
     public class PropertyHelpers
     {
-        public const string ORIG_CENTER_MARKER = "ORIG_CENTER";
-
         public static void EnsureRegAppExists(Database db, Editor ed)
         {
             using (Transaction tr = db.TransactionManager.StartTransaction())
