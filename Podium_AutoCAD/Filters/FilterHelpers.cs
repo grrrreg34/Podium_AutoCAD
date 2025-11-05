@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Data;
+using System.Text.RegularExpressions;
 
 namespace Podium_AutoCAD.Filters
 {
@@ -11,6 +12,7 @@ namespace Podium_AutoCAD.Filters
             "Room",
             "Podium",
             "Basement",
+            "genericBuilding",
             "buildingSection",
             "cluster",
             "core",
@@ -22,19 +24,16 @@ namespace Podium_AutoCAD.Filters
             return ExcludedElementTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
         }
 
-        public static bool SolidCreationFilter(IDrawableData item)
+        public static bool SolidCreationFilter(JObject element)
         {
-            if (item is not DetailedExtrusionData extrusionData)
+            string? type = element.Value<string>("type");
+            string? nature = element.Value<string>("nature");
+            string? name = element.Value<string>("name");
+
+            if (type == null || nature == null || name == null)
             {
                 return false;
             }
-
-            //if (extrusionData.OriginalJObject == null) return true;
-
-            string type = extrusionData.Type;
-            string nature = extrusionData.Nature;
-            string name = extrusionData.Name;
-            JObject element = extrusionData.OriginalJObject;
 
             if (nature != "spatial" & nature != "structural" & nature != "services")
             {
@@ -54,22 +53,25 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
-        public static bool TrackingFilter(IDrawableData item)
+        public static bool TrackingFilter(JObject element)
         {
-            if (item is DetailedPolyline3dData)
-            {
-                return true;
-            }
+            string? type = element.Value<string>("type");
 
-            if (item is not DetailedExtrusionData extrusionData)
+            if (string.IsNullOrEmpty(type))
             {
                 return false;
             }
 
-            bool matchesTypeFilter = extrusionData.Type != null &&
-                                 extrusionData.Type.Equals("buildingSection", StringComparison.OrdinalIgnoreCase);
+            if (type.Equals("buildingSection", StringComparison.OrdinalIgnoreCase) ||
+                type.Equals("podium", StringComparison.OrdinalIgnoreCase) ||
+                type.Equals("basement", StringComparison.OrdinalIgnoreCase) ||
+                type.Equals("genericBuilding", StringComparison.OrdinalIgnoreCase) ||
+                type.Equals("site", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
 
-            return matchesTypeFilter;
+            return false;
         }
 
         public static bool ExcludePrototypeElements(JObject element)

@@ -1,16 +1,16 @@
-﻿using Newtonsoft.Json.Linq;
+﻿using Autodesk.AutoCAD.DatabaseServices;
+using Newtonsoft.Json.Linq;
+using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Data;
-using Podium_AutoCAD.Mappers;
 using Podium_AutoCAD.Filters;
-using Autodesk.AutoCAD.DatabaseServices;
+using Podium_AutoCAD.Mappers;
 
 namespace Podium_AutoCAD.Json
 {
     public class JsonDataExtractor
     {
-        public static IEnumerable<IDrawableData> GetMappedData(JObject data)
+        public static IEnumerable<IDrawableData> GetMappedData(JObject data, ElementFilter filter)
         {
-            // Check for null data right away, which covers the case where the file failed to load
             if (data == null)
             {
                 return new List<IDrawableData>();
@@ -21,8 +21,7 @@ namespace Podium_AutoCAD.Json
 
             try
             {
-                // Build a lookup for relationships by targetId
-                ILookup<string, JObject>? relationshipsByTargetId = null;
+                ILookup<string, JObject?> relationshipsByTargetId = null;
                 if (data.TryGetValue("relationships", out JToken? relationshipsToken) && relationshipsToken != null && relationshipsToken.Type == JTokenType.Array)
                 {
                     JArray relationshipsArray = (JArray)relationshipsToken;
@@ -31,7 +30,6 @@ namespace Podium_AutoCAD.Json
                          .ToLookup(r => r.Value<string>("targetId"));
                 }
 
-                // Process each element
                 if (data.TryGetValue("elements", out JToken elementsToken) && elementsToken.Type == JTokenType.Array)
                 {
                     JArray elementsArray = (JArray)elementsToken;
@@ -41,6 +39,11 @@ namespace Podium_AutoCAD.Json
                     {
                         string elementId = element.SelectToken("id")?.Value<string>();
                         if (string.IsNullOrEmpty(elementId) || existingIds.Contains(elementId))
+                        {
+                            continue;
+                        }
+
+                        if (!filter(element))
                         {
                             continue;
                         }
@@ -107,7 +110,7 @@ namespace Podium_AutoCAD.Json
                                 r.Value<string>("type") != null &&
                                 r.Value<string>("type") == "isDecomposedBy");
 
-                JObject rel = null;
+                JObject? rel = null;
 
                 rel = parentsOfType.FirstOrDefault(r => r != null && r.SelectToken("dynamicFacets.placement.value") != null);
 
@@ -118,29 +121,31 @@ namespace Podium_AutoCAD.Json
 
                 if (rel != null)
                 {
-                    string sourceId = rel.Value<string>("sourceId");
+                    string? sourceId = rel.Value<string>("sourceId");
 
-                    JObject sourceElement = elements
+                    JObject? sourceElement = elements
                         .OfType<JObject>()
                         .FirstOrDefault(el => el.Value<string>("id") == sourceId);
 
-                    if (sourceElement != null && sourceElement.ContainsKey("prototype"))
+                    if (sourceId != null && sourceElement != null && sourceElement.ContainsKey("prototype"))
                     {
                         prototypeFound = true;
                         parentIds.Add(sourceId);
                         break;
                     }
 
-                    parentIds.Add(sourceId);
+                    if (sourceId != null)
+                    {
+                        parentIds.Add(sourceId);
+                        currentId = sourceId;
+                    }
 
-                    JToken placement = rel.SelectToken("dynamicFacets.placement.value");
+                    JToken? placement = rel.SelectToken("dynamicFacets.placement.value");
 
                     if (placement != null)
                     {
                         placementData.Add(placement);
                     }
-
-                    currentId = sourceId;
                 }
                 else
                 {
@@ -157,11 +162,11 @@ namespace Podium_AutoCAD.Json
             return (parentIds, placementData);
         }
 
-        public static JArray GetPolylineCoords(JObject polyElement)
+        public static JArray? GetPolylineCoords(JObject polyElement)
         {
             if (polyElement == null) return null;
 
-            JToken valueToken = polyElement.SelectToken("geometry.primary.value");
+            JToken? valueToken = polyElement.SelectToken("geometry.primary.value");
 
             if (valueToken != null && valueToken.Type == JTokenType.Array)
             {

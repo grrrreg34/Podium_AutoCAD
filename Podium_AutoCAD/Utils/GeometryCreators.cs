@@ -25,23 +25,18 @@ namespace Podium_AutoCAD.Utils
             ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
             Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
-            ProgressMeter dataLoadProgress = new();
             List<IDrawableData> allDataToDraw = new() { };
             JObject? data = null;
 
             try
             {
-                dataLoadProgress.Start("Reading and Mapping JSON Data...");
-                Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
-
                 data = JsonDataLoader.LoadRootJson(ed);
                 if (data == null)
                 {
                     return;
                 }
 
-                // Assign result of GetMappedData to the list
-                allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
+                allDataToDraw = JsonDataExtractor.GetMappedData(data, filter).ToList();
 
                 if (allDataToDraw.Count == 0)
                 {
@@ -53,10 +48,6 @@ namespace Podium_AutoCAD.Utils
             {
                 ed.WriteMessage($"\nFATAL ERROR during data mapping: {ex.Message}");
                 return;
-            }
-            finally
-            {
-                dataLoadProgress.Stop();
             }
 
             ProgressMeter elementCreationProgress = new();
@@ -81,12 +72,6 @@ namespace Podium_AutoCAD.Utils
 
                         foreach (IDrawableData item in allDataToDraw)
                         {
-                            if (!filter(item))
-                            {
-                                elementCreationProgress.MeterProgress();
-                                continue;
-                            }
-
                             try
                             {
                                 if (item is DetailedExtrusionData extrusionData)
@@ -99,10 +84,8 @@ namespace Podium_AutoCAD.Utils
                                     {
                                         if (extrusionData.OuterLoop == null || extrusionData.Id == null)
                                         {
-                                            //doc.Editor.WriteMessage($"\nWARNING: Skipping element due to missing outer loop or ID.");
                                             continue;
                                         }
-                                        //if (CreateTrackingPolyline(extrusionData, btr, tr, db)) { processedCount++; }
                                         if (CreateBlockElement(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
@@ -299,8 +282,9 @@ namespace Podium_AutoCAD.Utils
                 return ObjectId.Null;
             }
 
-            string geometryHash = GeometryHelpers.CalculatePolylineHash(rawPoints);
-            string blockName = $"PODIUM_PROF_{geometryHash}";
+            //string geometryHash = GeometryHelpers.CalculatePolylineHash(rawPoints);
+            //string blockName = $"PODIUM_PROF_{geometryHash}";
+            string blockName = $"PODIUM_BLOCK_{extrusionData.Id}";
 
             BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
 
@@ -355,6 +339,12 @@ namespace Podium_AutoCAD.Utils
             if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
             {
                 finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusionData.PlacementDataList);
+
+                Point3d currentOrigin = Point3d.Origin + finalTransform.Translation;
+                double zCorrection = -currentOrigin.Z;
+                Matrix3d correctionMatrix = Matrix3d.Displacement(new Vector3d(0.0, 0.0, zCorrection));
+
+                finalTransform = correctionMatrix * finalTransform;
             }
 
             string elementId = extrusionData.Id;

@@ -25,7 +25,7 @@ namespace Podium_AutoCAD.Commands
         PolylineOnly = 2
     }
 
-    public delegate bool ElementFilter(IDrawableData item);
+    public delegate bool ElementFilter(JObject element);
 
     public class Commands : IExtensionApplication
     {

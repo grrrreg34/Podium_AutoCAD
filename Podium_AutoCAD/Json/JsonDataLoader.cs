@@ -48,31 +48,46 @@ namespace Podium_AutoCAD.Json
 
             try
             {
-                // Create the new file path
                 string? directory = Path.GetDirectoryName(originalPath);
+                string fileName = Path.GetFileNameWithoutExtension(originalPath);
+                string extension = Path.GetExtension(originalPath);
+
                 if (string.IsNullOrEmpty(directory))
                 {
                     ed.WriteMessage("\nFATAL ERROR: Could not determine directory from the original path.");
                     return;
                 }
-                string fileName = Path.GetFileNameWithoutExtension(originalPath);
-                string extension = Path.GetExtension(originalPath);
-                string newFilePath = Path.Combine(directory!, $"{fileName}_MODIFIED{extension}");
 
-                // 1. Create the JsonSerializer with desired formatting
+                string newFilePath;
+                int counter = 0;
+                bool pathFound = false;
+
+                do
+                {
+                    string suffix = (counter == 0) ? "_MODIFIED" : $"_MODIFIED({counter})";
+
+                    newFilePath = Path.Combine(directory!, $"{fileName}{suffix}{extension}");
+
+                    if (!File.Exists(newFilePath))
+                    {
+                        pathFound = true;
+                    }
+                    else
+                    {
+                        counter++;
+                    }
+                } while (!pathFound);
+
                 JsonSerializer serializer = new JsonSerializer
                 {
                     Formatting = Formatting.Indented,
                 };
 
-                // 2. Use a StreamWriter/StreamWriter to serialize the object to a string
                 using (StreamWriter sw = new StreamWriter(newFilePath))
                 using (JsonTextWriter jtw = new JsonTextWriter(sw))
                 {
                     serializer.Serialize(jtw, jsonRoot);
                 }
-
-                // ===================================================================
 
                 ed.WriteMessage($"\n\nJSON file successfully updated and saved to:\n{newFilePath}");
             }
