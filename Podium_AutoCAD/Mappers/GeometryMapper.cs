@@ -18,6 +18,7 @@ namespace Podium_AutoCAD.Mappers
             {
                 string? type = element.Value<string>("type");
                 string? elementId = element.Value<string>("id");
+                string? nature = element.Value<string>("nature") ?? "-";
 
                 if (type != "distributionElement" && type != "corridor")
                 {
@@ -61,7 +62,7 @@ namespace Podium_AutoCAD.Mappers
                 {
                     Id = elementId,
                     Type = type,
-                    Nature = element.Value<string>("nature") ?? "-",
+                    Nature = nature,
                     Name = name,
                     OuterLoop = outerLoop ?? new JObject(), // Fix: assign empty JObject if null
                     Color = colorHex,

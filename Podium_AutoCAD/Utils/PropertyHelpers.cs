@@ -1,6 +1,7 @@
-﻿using Podium_AutoCAD.Constants;
-using Autodesk.AutoCAD.DatabaseServices;
+﻿using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
+using Podium_AutoCAD.Constants;
+using Podium_AutoCAD.Data;
 
 namespace Podium_AutoCAD.Utils
 {
@@ -30,6 +31,20 @@ namespace Podium_AutoCAD.Utils
                     }
                 }
             }
+        }
+
+        public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data)
+        {
+            string elementId = data.Id?.ToString() ?? "NoId";
+            string name = data.Name?.ToString() ?? "NoName";
+
+            ResultBuffer rb = new ResultBuffer(
+                new TypedValue((int)DxfCode.ExtendedDataRegAppName, appName),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "elementId: " + elementId),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "name: " + name)
+            );
+
+            return rb;
         }
 
         public static ObjectId CheckOrCreateLayer(Transaction tr, Database db, string layerName, AcColor color)

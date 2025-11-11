@@ -5,6 +5,7 @@ using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
+using Podium_AutoCAD.Constants;
 using Podium_AutoCAD.Data;
 using Podium_AutoCAD.Json;
 using System.Windows.Automation;
@@ -173,13 +174,11 @@ namespace Podium_AutoCAD.Utils
                         {
                             Vector3d extrusionVector = Vector3d.ZAxis * (double)extrusionData.Depth;
 
-                            // 1. Create Solid
                             using (SweepOptions sweepOpts = new SweepOptions())
                             {
                                 solid.CreateExtrudedSolid(profileRegion, extrusionVector, sweepOpts);
                             }
 
-                            // 2. Apply Transform
                             Matrix3d finalTransform = Matrix3d.Identity;
                             if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
                             {
@@ -187,18 +186,22 @@ namespace Podium_AutoCAD.Utils
                                 solid.TransformBy(finalTransform);
                             }
 
-                            // 3. Apply Layer and Color
+                            string nature = extrusionData.Nature ?? "Default";
+                            string type = extrusionData.Type ?? "Default";
+
                             AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
-                            string layerName = "Podium_" + ((string)extrusionData.Type ?? "Default");
+                            string layerName = $"Podium_{nature}_{type}";
 
                             ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
                             solid.LayerId = layerId;
                             string colorHex = extrusionData.Color ?? "#FFFFFF";
                             solid.Color = ColorHelper.HexToAcadColor(colorHex);
 
-                            // 4. Add to Database
                             btr.AppendEntity(solid);
                             tr.AddNewlyCreatedDBObject(solid, true);
+
+                            ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusionData);
+                            solid.XData = xdata;
 
                             return true;
                         }

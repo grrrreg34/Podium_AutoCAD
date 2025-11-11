@@ -1,5 +1,7 @@
 ﻿using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Data;
+using System;
+using System.Diagnostics.Eventing.Reader;
 using System.Text.RegularExpressions;
 
 namespace Podium_AutoCAD.Filters
@@ -67,10 +69,9 @@ namespace Podium_AutoCAD.Filters
                 type.Equals("basement", StringComparison.OrdinalIgnoreCase) ||
                 type.Equals("genericBuilding", StringComparison.OrdinalIgnoreCase) ||
                 type.Equals("site", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
+                {
+                    return true;
+                }
             return false;
         }
 
