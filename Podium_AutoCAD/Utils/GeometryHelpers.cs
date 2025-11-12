@@ -22,5 +22,24 @@ namespace Podium_AutoCAD.Utils
             }
             return points;
         }
+
+        public static List<Point3d> ConvertPathTo3DPoints(JToken pathToken)
+        {
+            var points = new List<Point3d>();
+
+            if (pathToken is JArray pathArray)
+            {
+                foreach (JObject pointObj in pathArray.OfType<JObject>())
+                {
+                    double x = pointObj.Value<double>("x");
+                    double y = pointObj.Value<double>("y");
+
+                    double z = pointObj.Value<double?>("z") ?? 0.0;
+
+                    points.Add(new Point3d(x, y, z));
+                }
+            }
+            return points;
+        }
     }
 }

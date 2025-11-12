@@ -55,8 +55,18 @@ namespace Podium_AutoCAD.Json
                             continue;
                         }
 
+                        // Deal with polyline3d
+                        if (geomType.Equals("polyline3d", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DetailedPolyline3dData mappedData = GeometryMapper.MapDetailedPolylineExtrusion(data, element, relationshipsByTargetId);
+                            if (mappedData != null)
+                            {
+                                finalDrawableDataList.Add(mappedData);
+                            }
+                        }
+
                         // Deal with extrusion2d
-                        if (geomType.Equals("extrusion2d", StringComparison.OrdinalIgnoreCase))
+                        else if (geomType.Equals("extrusion2d", StringComparison.OrdinalIgnoreCase))
                         {
                             DetailedExtrusionData mappedData = GeometryMapper.MapDetailedExtrusion(data, element, relationshipsByTargetId);
 
@@ -65,15 +75,18 @@ namespace Podium_AutoCAD.Json
                                 finalDrawableDataList.Add(mappedData);
                             }
                         }
-                        // Deal with polyline3d
-                        else if (geomType.Equals("polyline3d", StringComparison.OrdinalIgnoreCase))
+
+                        // Deal with extrusion3dAlongPolyline
+                        else if (geomType.Equals("extrusion3dAlongPolyline", StringComparison.OrdinalIgnoreCase))
                         {
-                            DetailedPolyline3dData mappedData = GeometryMapper.MapDetailedPolylineExtrusion(data, element, relationshipsByTargetId);
+                            DetailedExtrusion3dAlongPolylineData mappedData = GeometryMapper.MapDetailedExtrusion3dAlongPolyline(data, element, relationshipsByTargetId);
+
                             if (mappedData != null)
                             {
                                 finalDrawableDataList.Add(mappedData);
                             }
                         }
+
                     }
                     return finalDrawableDataList;
                 }

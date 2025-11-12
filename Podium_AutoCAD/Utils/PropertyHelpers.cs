@@ -33,7 +33,7 @@ namespace Podium_AutoCAD.Utils
             }
         }
 
-        public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data)
+        public static ResultBuffer CreateXData(string appName, IPodiumXData data)
         {
             string elementId = data.Id?.ToString() ?? "NoId";
             string type = data.Type?.ToString() ?? "NoType";

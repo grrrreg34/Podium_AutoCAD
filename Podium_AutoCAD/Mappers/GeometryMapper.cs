@@ -8,6 +8,38 @@ namespace Podium_AutoCAD.Mappers
 {
     internal class GeometryMapper
     {
+        public static DetailedPolyline3dData MapDetailedPolylineExtrusion(
+            JObject data,
+            JObject element,
+            ILookup<string, JObject> relationshipsByTargetId)
+        {
+            string? elementId = element.SelectToken("id")?.Value<string>();
+            if (string.IsNullOrEmpty(elementId)) return null;
+
+            var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
+                data,
+                elementId,
+                relationshipsByTargetId
+            );
+
+            JArray? coordinates = JsonDataExtractor.GetPolylineCoords(element);
+            if (coordinates == null) return null;
+
+            var mappedData = new DetailedPolyline3dData
+            {
+                Id = elementId!,
+                Type = element.SelectToken("type")?.Value<string>() ?? string.Empty,
+                Nature = element.SelectToken("nature")?.Value<string>() ?? string.Empty,
+                Name = element.SelectToken("name")?.Value<string>() ?? string.Empty,
+                Coordinates = coordinates,                                   
+                Color = element.SelectToken("geometry.primary.style.value.color")?.Value<string>() ?? string.Empty,
+                ParentIds = parentIds,
+                PlacementDataList = placementDataList
+            };
+
+            return mappedData;
+        }
+
         public static DetailedExtrusionData MapDetailedExtrusion(
             JObject? data,
             JObject? element,
@@ -64,11 +96,10 @@ namespace Podium_AutoCAD.Mappers
                     Type = type,
                     Nature = nature,
                     Name = name,
-                    OuterLoop = outerLoop ?? new JObject(), // Fix: assign empty JObject if null
+                    OuterLoop = outerLoop ?? new JObject(),
                     Color = colorHex,
                     Depth = depth,
                     ProductVariant = productVariant,
-
                     ParentIds = parentIds,
                     PlacementDataList = placementDataList,
                     OriginalJObject = element
@@ -80,36 +111,64 @@ namespace Podium_AutoCAD.Mappers
             }
         }
 
-        public static DetailedPolyline3dData MapDetailedPolylineExtrusion(
-            JObject data,
-            JObject element,
-            ILookup<string, JObject> relationshipsByTargetId)
+        public static DetailedExtrusion3dAlongPolylineData MapDetailedExtrusion3dAlongPolyline(
+            JObject? data,
+            JObject? element,
+            ILookup<string, JObject> relationshipsByTargetId
+        )
         {
-            string? elementId = element.SelectToken("id")?.Value<string>();
-            if (string.IsNullOrEmpty(elementId)) return null;
-
-            var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
-                data,
-                elementId,
-                relationshipsByTargetId
-            );
-
-            JArray? coordinates = JsonDataExtractor.GetPolylineCoords(element);
-            if (coordinates == null) return null;
-
-            var mappedData = new DetailedPolyline3dData
+            try
             {
-                Id = elementId!,
-                Type = element.SelectToken("type")?.Value<string>() ?? string.Empty,
-                Nature = element.SelectToken("nature")?.Value<string>() ?? string.Empty,
-                Name = element.SelectToken("name")?.Value<string>() ?? string.Empty,
-                Coordinates = coordinates,                                   
-                Color = element.SelectToken("geometry.primary.style.value.color")?.Value<string>() ?? string.Empty,
-                ParentIds = parentIds,
-                PlacementDataList = placementDataList
-            };
+                string? type = element.Value<string>("type");
+                string? elementId = element.Value<string>("id");
+                string? nature = element.Value<string>("nature") ?? "-";
 
-            return mappedData;
+                var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
+                    data,
+                    elementId,
+                    relationshipsByTargetId
+                );
+
+                if (placementDataList.Count == 0)
+                {
+                    return null;
+                }
+
+                double depth = element.SelectToken("geometry.primary.value.depth")?.Value<double>() ?? 0.0;
+
+                if (depth == 0.0)
+                {
+                    return null;
+                }
+
+                string name = element.Value<string>("name") ?? "-";
+                string productVariant = element.SelectToken("dynamicFacets.productVariantID")?.Value<string>() ?? "";
+                JToken? outerLoop = element.SelectToken("geometry.primary.value.profile.outerLoop");
+                JToken? extrusionPath = element.SelectToken("geometry.primary.value.extrusionPath");
+
+                JToken colorToken = element.SelectToken("geometry.primary.style.value.color");
+                string colorHex = ColorHelper.JTokenToHexString(colorToken);
+
+                return new DetailedExtrusion3dAlongPolylineData
+                {
+                    Id = elementId,
+                    Type = type,
+                    Nature = nature,
+                    Name = name,
+                    OuterLoop = outerLoop ?? new JObject(),
+                    ExtrusionPath = extrusionPath ?? new JObject(),
+                    Color = colorHex,
+                    Depth = depth,
+                    ProductVariant = productVariant,
+                    ParentIds = parentIds,
+                    PlacementDataList = placementDataList,
+                    OriginalJObject = element
+                };
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 }

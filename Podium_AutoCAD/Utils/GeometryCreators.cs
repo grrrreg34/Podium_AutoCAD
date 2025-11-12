@@ -73,11 +73,21 @@ namespace Podium_AutoCAD.Utils
                         {
                             try
                             {
-                                if (item is DetailedExtrusionData extrusionData)
+                                // deal with polyline3d data
+                                if (item is DetailedPolyline3dData polylineData)
+                                {
+                                    if (mode != GenerationMode.Solid)
+                                    {
+                                        DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                    }
+                                }
+
+                                // deal with extrusion data
+                                else if (item is DetailedExtrusionData extrusionData)
                                 {
                                     if (mode == GenerationMode.Solid)
                                     {
-                                        if (CreatePodiumElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                        if (Create2dExtrusionElement(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                     else if (mode == GenerationMode.PolylineOnly)
                                     {
@@ -88,13 +98,16 @@ namespace Podium_AutoCAD.Utils
                                         if (CreateBlockElement(extrusionData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
-                                else if (item is DetailedPolyline3dData polylineData)
+
+                                // deal with extrusion3dAlongPolyline data
+                                else if (item is DetailedExtrusion3dAlongPolylineData extrusion3dAlongPolylineData)
                                 {
-                                    if (mode != GenerationMode.Solid)
+                                    if (mode == GenerationMode.Solid)
                                     {
-                                        DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                        if (Create3dExtrusionAlongPolylineElement(extrusion3dAlongPolylineData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
+
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -129,7 +142,7 @@ namespace Podium_AutoCAD.Utils
             }
         }
 
-        public static bool CreatePodiumElement(
+        public static bool Create2dExtrusionElement(
             DetailedExtrusionData extrusionData,
             BlockTableRecord btr,
             Transaction tr,
@@ -203,6 +216,105 @@ namespace Podium_AutoCAD.Utils
 
                             return true;
                         }
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
+                return false;
+            }
+        }
+
+        public static bool Create3dExtrusionAlongPolylineElement(
+            DetailedExtrusion3dAlongPolylineData extrusion3dAlongPolylineData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+            List<Point3d> points = GeometryHelpers.ConvertOuterLoopToPoints(extrusion3dAlongPolylineData.OuterLoop)
+                .Select(p => new Point3d(p.X, p.Y, 0.0))
+                .ToList();
+
+            if (points.Count < 3) return false;
+
+            List<Point3d> pathPoints = GeometryHelpers.ConvertPathTo3DPoints(extrusion3dAlongPolylineData.ExtrusionPath)
+                .Select(p => new Point3d(p.X, p.Y, p.Z))
+                .ToList();
+
+            if (pathPoints.Count < 2) return false;
+
+            try
+            {
+                using (Polyline poly = new Polyline())
+                {
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        poly.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
+                    }
+
+                    if (poly.Area == 0) return false;
+                    poly.Closed = true;
+
+                    DBObjectCollection curves = new DBObjectCollection();
+                    curves.Add(poly);
+
+                    DBObjectCollection regions = AcRegion.CreateFromCurves(curves);
+
+                    if (regions.Count == 0)
+                    {
+                        return false;
+                    }
+
+                    using (AcRegion profileRegion = (AcRegion)regions[0])
+                    using (Polyline3d sweepPath = new Polyline3d(
+                        Poly3dType.SimplePoly,
+                        new Point3dCollection(pathPoints.ToArray()),
+                        false)
+                    )
+
+                    using (Solid3d solid = new Solid3d())
+                    {
+                        SweepOptionsBuilder sob = new SweepOptionsBuilder
+                        {
+                            Align = SweepOptionsAlignOption.AlignSweepEntityToPath,
+                            BasePoint = sweepPath.StartPoint,
+                            Bank = false
+                        };
+
+                        using (SweepOptions sweepOpts = sob.ToSweepOptions())
+                        {
+                            solid.CreateSweptSolid(profileRegion, sweepPath, sweepOpts);
+                        }
+
+                        Matrix3d finalTransform = Matrix3d.Identity;
+                        if (extrusion3dAlongPolylineData.PlacementDataList != null && extrusion3dAlongPolylineData.PlacementDataList.Any())
+                        {
+                            finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusion3dAlongPolylineData.PlacementDataList);
+                            solid.TransformBy(finalTransform);
+                        }
+
+                        string nature = extrusion3dAlongPolylineData.Nature ?? "Default";
+                        string type = extrusion3dAlongPolylineData.Type ?? "Default";
+
+                        AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+                        string layerName = $"Podium_{nature}_{type}";
+
+                        ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+                        solid.LayerId = layerId;
+                        string colorHex = extrusion3dAlongPolylineData.Color ?? "#FFFFFF";
+                        solid.Color = ColorHelper.HexToAcadColor(colorHex);
+
+                        btr.AppendEntity(solid);
+                        tr.AddNewlyCreatedDBObject(solid, true);
+
+                        ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusion3dAlongPolylineData);
+                        solid.XData = xdata;
+
+                        return true;
                     }
                 }
             }

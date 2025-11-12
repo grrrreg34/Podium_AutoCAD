@@ -2,7 +2,7 @@
 
 namespace Podium_AutoCAD.Data
 {
-    public class DetailedExtrusionData : IDrawableData
+    public class DetailedExtrusionData : IDrawableData, IPodiumXData
     {
         public required string Id { get; set; }
         public required string Type { get; set; } = string.Empty;
