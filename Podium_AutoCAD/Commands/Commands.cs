@@ -1,16 +1,20 @@
 ﻿using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
-using Podium_AutoCAD.Data;
-using Podium_AutoCAD.Utils;
-using Podium_AutoCAD.Filters;
-using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 using Podium_AutoCAD.Commands;
-using Podium_AutoCAD.UI;
+using Podium_AutoCAD.Constants;
+using Podium_AutoCAD.Data;
+using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Json;
+using Podium_AutoCAD.UI;
+using Podium_AutoCAD.Utils;
+using System;
 using static Autodesk.AutoCAD.DatabaseServices.OpenMode;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
 
 [assembly: CommandClass(typeof(Commands))]
 [assembly: ExtensionApplication(typeof(Commands))]
@@ -45,8 +49,19 @@ namespace Podium_AutoCAD.Commands
             private set { _bearerToken = value; }
         }
 
+        private bool _ribbonInitialized = false;
         public void Initialize()
         {
+            AcApp.Idle += Application_Idle;
+        }
+        private void Application_Idle(object sender, EventArgs e)
+        {
+            if (!_ribbonInitialized)
+            {
+                AcApp.Idle -= Application_Idle;
+                RibbonIntegration.InitializeRibbon();
+                _ribbonInitialized = true;
+            }
         }
 
         public void Terminate() { }
@@ -90,6 +105,18 @@ namespace Podium_AutoCAD.Commands
         public static void GenerateAllElements()
         {
             GeometryCreators.GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
+        }
+
+        [CommandMethod("PODIUM_GENERATESPATIALELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateSpatialElements()
+        {
+            GeometryCreators.GenerateElementsCore(FilterHelpers.SpatialCreationFilter, GenerationMode.Solid);
+        }
+
+        [CommandMethod("PODIUM_GENERATESTRUCTURALELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateStructuralElements()
+        {
+            GeometryCreators.GenerateElementsCore(FilterHelpers.StructureCreationFilter, GenerationMode.Solid);
         }
 
         [CommandMethod("PODIUM_GENERATEBUILDINGSECTIONS", CommandFlags.Modal | CommandFlags.Session)]
@@ -201,6 +228,52 @@ namespace Podium_AutoCAD.Commands
             else
             {
                 ed.WriteMessage("\n\nNo element placements were changed. JSON file not modified.");
+            }
+        }
+
+        [CommandMethod("PODIUM_READXDATA")]
+        public static void ReadPodiumXDataDirect()
+        {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            PromptEntityOptions peo = new PromptEntityOptions("\nSelect an entity with XData:");
+            peo.SetRejectMessage("\nInvalid selection.");
+
+            PromptEntityResult per = ed.GetEntity(peo);
+
+            if (per.Status != PromptStatus.OK) return;
+
+            using (Transaction tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                try
+                {
+                    Entity entity = tr.GetObject(per.ObjectId, OpenMode.ForRead) as Entity;
+                    if (entity == null) return;
+
+                    ed.WriteMessage($"\n--- XData for Entity ID: {entity.ObjectId.Handle} ---");
+
+                    ResultBuffer rb = entity.XData;
+
+                    if (rb == null)
+                    {
+                        ed.WriteMessage("\nNo XData found on this entity.");
+                    }
+                    else
+                    {
+                        foreach (TypedValue tv in rb)
+                        {
+                            ed.WriteMessage($"\n    DXF Code ({tv.TypeCode}): {tv.Value}");
+                        }
+                    }
+                    ed.WriteMessage("\n--- End XData ---");
+                }
+                catch (System.Exception ex)
+                {
+                    ed.WriteMessage($"\nError reading XData: {ex.Message}");
+                }
+
+                tr.Commit();
             }
         }
 

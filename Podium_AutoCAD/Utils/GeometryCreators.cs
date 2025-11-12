@@ -23,7 +23,6 @@ namespace Podium_AutoCAD.Utils
             var db = doc.Database;
             var ed = doc.Editor;
 
-            ed.WriteMessage($"\n--- DEBUG: Starting {mode} Creation ---");
             Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
             List<IDrawableData> allDataToDraw = new() { };
@@ -47,7 +46,6 @@ namespace Podium_AutoCAD.Utils
             }
             catch (System.Exception ex)
             {
-                ed.WriteMessage($"\nFATAL ERROR during data mapping: {ex.Message}");
                 return;
             }
 
@@ -123,7 +121,7 @@ namespace Podium_AutoCAD.Utils
             }
             catch (System.Exception ex)
             {
-                ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
+                //ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
             }
             finally
             {

@@ -55,6 +55,54 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
+        public static bool StructureCreationFilter(JObject element)
+        {
+            string? type = element.Value<string>("type");
+            string? nature = element.Value<string>("nature");
+            string? name = element.Value<string>("name");
+
+            if (type == null || nature == null || name == null)
+            {
+                return false;
+            }
+
+            if ( nature != "structural")
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool SpatialCreationFilter(JObject element)
+        {
+            string? type = element.Value<string>("type");
+            string? nature = element.Value<string>("nature");
+            string? name = element.Value<string>("name");
+
+            if (type == null || nature == null || name == null)
+            {
+                return false;
+            }
+
+            if (nature != "spatial")
+            {
+                return false;
+            }
+
+            if (name.Contains("Ramp Storey"))
+            {
+                return false;
+            }
+
+            if (IsTypeExcluded(type))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         public static bool TrackingFilter(JObject element)
         {
             string? type = element.Value<string>("type");
