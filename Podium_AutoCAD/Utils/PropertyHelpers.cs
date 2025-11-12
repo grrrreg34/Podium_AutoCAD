@@ -36,12 +36,18 @@ namespace Podium_AutoCAD.Utils
         public static ResultBuffer CreateXData(string appName, DetailedExtrusionData data)
         {
             string elementId = data.Id?.ToString() ?? "NoId";
+            string type = data.Type?.ToString() ?? "NoType";
+            string nature = data.Nature?.ToString() ?? "NoNature";
             string name = data.Name?.ToString() ?? "NoName";
+            string productVariant = data.ProductVariant?.ToString() ?? "NoProductVariant";
 
             ResultBuffer rb = new ResultBuffer(
                 new TypedValue((int)DxfCode.ExtendedDataRegAppName, appName),
                 new TypedValue((int)DxfCode.ExtendedDataAsciiString, "elementId: " + elementId),
-                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "name: " + name)
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "type: " + type),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "nature: " + nature),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "name: " + name),
+                new TypedValue((int)DxfCode.ExtendedDataAsciiString, "productVariant: " + productVariant)
             );
 
             return rb;

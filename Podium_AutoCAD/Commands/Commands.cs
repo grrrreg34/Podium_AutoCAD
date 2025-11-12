@@ -263,7 +263,7 @@ namespace Podium_AutoCAD.Commands
                     {
                         foreach (TypedValue tv in rb)
                         {
-                            ed.WriteMessage($"\n    DXF Code ({tv.TypeCode}): {tv.Value}");
+                            ed.WriteMessage($"\n    {tv.Value}");
                         }
                     }
                     ed.WriteMessage("\n--- End XData ---");
