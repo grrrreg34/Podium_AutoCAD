@@ -119,6 +119,15 @@ namespace Podium_AutoCAD.Utils
                                     }
                                 }
 
+                                // deal with arc2d data
+                                else if (item is DetailedArc2dData arc2dData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateArc2dElement(arc2dData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -410,6 +419,85 @@ namespace Podium_AutoCAD.Utils
             }
 
             return false;
+        }
+
+        public static bool CreateArc2dElement(
+            DetailedArc2dData arc2DData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+            try
+            {
+                Point3d centerPt = GeometryHelpers.ConvertJTokenToPoint3d(arc2DData.Center);
+
+                Point3d center2D = new Point3d(centerPt.X, centerPt.Y, 0.0);
+                double radius = arc2DData.Radius;
+                double depth = arc2DData.Depth;
+                Vector3d extrusionVector = Vector3d.ZAxis * depth;
+
+                DBObjectCollection regions = new DBObjectCollection();
+                using (Circle circle = new Circle(center2D, Vector3d.ZAxis, radius))
+                {
+                    DBObjectCollection curves = new DBObjectCollection();
+                    curves.Add(circle);
+
+                    regions = AcRegion.CreateFromCurves(curves);
+                    curves.Dispose();
+                }
+
+                if (regions.Count == 0)
+                {
+                    ed.WriteMessage($"\nWarning: Could not create region from arc profile for ID: {arc2DData.Id}");
+                    if (regions != null) regions.Dispose();
+                    return false;
+                }
+
+                using (AcRegion profileRegion = (AcRegion)regions[0])
+                {
+                    using (Solid3d solid = new Solid3d())
+                    {
+                        using (SweepOptions sweepOpts = new SweepOptions())
+                        {
+                            solid.CreateExtrudedSolid(profileRegion, extrusionVector, sweepOpts);
+                        }
+
+                        Matrix3d finalTransform = Matrix3d.Identity;
+                        if (arc2DData.PlacementDataList != null && arc2DData.PlacementDataList.Any())
+                        {
+                            finalTransform = PlacementHelpers.CalculateCompositeMatrix(arc2DData.PlacementDataList);
+                            solid.TransformBy(finalTransform);
+                        }
+
+                        string nature = arc2DData.Nature ?? "Default";
+                        string type = arc2DData.Type ?? "Default";
+                        string layerName = $"Podium_{nature}_{type}";
+
+                        AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+                        ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+                        solid.LayerId = layerId;
+
+                        string colorHex = arc2DData.Color ?? "#FFFFFF";
+                        solid.Color = ColorHelper.HexToAcadColor(colorHex);
+
+                        btr.AppendEntity(solid);
+                        tr.AddNewlyCreatedDBObject(solid, true);
+
+                        ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, arc2DData);
+                        solid.XData = xdata;
+
+                        return true;
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\n*** ERROR Creating Arc2D Element ({arc2DData.Id}): {ex.Message} ***");
+                return false;
+            }
         }
 
         public static void DrawPolyline3dWithTransforms(

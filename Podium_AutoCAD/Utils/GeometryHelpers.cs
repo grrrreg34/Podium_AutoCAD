@@ -43,6 +43,18 @@ namespace Podium_AutoCAD.Utils
             return points;
         }
 
+        public static Point3d ConvertJTokenToPoint3d(JToken pointToken)
+        {
+            if (pointToken is JObject obj)
+            {
+                double x = obj.Value<double>("x");
+                double y = obj.Value<double>("y");
+                double z = obj.Value<double?>("z") ?? 0.0;
+                return new Point3d(x, y, z);
+            }
+            return Point3d.Origin;
+        }
+
         public static List<Point3d> ConvertFacePoints(JToken faceOuterLoop)
         {
             var points = new List<Point3d>();

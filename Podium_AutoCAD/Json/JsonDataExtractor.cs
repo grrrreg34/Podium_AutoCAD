@@ -98,6 +98,23 @@ namespace Podium_AutoCAD.Json
                             }
                         }
 
+                        // Deal with arc2ds
+                        else if (geomType.Equals("extrusion", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string linearProfileType = element.SelectToken("geometry.linearSectionProfile.type")?.Value<string>();
+                            if (string.IsNullOrEmpty(linearProfileType) || linearProfileType != "arc2d")
+                            {
+                                continue;
+                            }
+
+                            DetailedArc2dData mappedData = GeometryMapper.MapDetailedArc2dData(data, element, relationshipsByTargetId);
+
+                            if (mappedData != null)
+                            {
+                                finalDrawableDataList.Add(mappedData);
+                            }
+                        }
+
                     }
                     return finalDrawableDataList;
                 }
