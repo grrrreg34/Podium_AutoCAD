@@ -1,7 +1,8 @@
 ﻿using Autodesk.AutoCAD.Geometry;
 using Newtonsoft.Json.Linq;
-using System.Text;
+using Podium_AutoCAD.Data;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Podium_AutoCAD.Utils
 {
@@ -41,5 +42,56 @@ namespace Podium_AutoCAD.Utils
             }
             return points;
         }
+
+        public static List<Point3d> ConvertFacePoints(JToken faceOuterLoop)
+        {
+            var points = new List<Point3d>();
+
+            if (faceOuterLoop is JArray array)
+            {
+                foreach (JObject pointObj in array.OfType<JObject>())
+                {
+                    double x = pointObj.Value<double>("x");
+                    double y = pointObj.Value<double>("y");
+                    double z = pointObj.Value<double?>("z") ?? 0.0;
+
+                    points.Add(new Point3d(x, y, z));
+                }
+            }
+            return points;
+        }
+
+        public static PolyFaceData ConvertFacesToPolyFaceData(JToken facesToken)
+        {
+            var data = new PolyFaceData();
+            var vertexMap = new Dictionary<Point3d, int>();
+            int vertexCounter = 1;
+
+            if (facesToken is JArray facesArray)
+            {
+                foreach (JObject faceObj in facesArray.OfType<JObject>())
+                {
+                    JToken outerLoopToken = faceObj["outerLoop"];
+                    if (outerLoopToken == null) continue;
+
+                    List<Point3d> facePoints = GeometryHelpers.ConvertFacePoints(outerLoopToken);
+                    var faceIndices = new List<int>();
+
+                    foreach (Point3d pt in facePoints)
+                    {
+                        if (!vertexMap.ContainsKey(pt))
+                        {
+                            vertexMap.Add(pt, vertexCounter);
+                            data.Vertices.Add(pt);
+                            vertexCounter++;
+                        }
+                        faceIndices.Add(vertexMap[pt]);
+                    }
+                    data.FaceIndices.Add(faceIndices.ToArray());
+                }
+            }
+            return data;
+        }
+
     }
 }

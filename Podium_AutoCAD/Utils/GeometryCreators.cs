@@ -14,6 +14,8 @@ namespace Podium_AutoCAD.Utils
 {
     using AcColor = Autodesk.AutoCAD.Colors.Color;
     using AcRegion = Autodesk.AutoCAD.DatabaseServices.Region;
+    using AcFace = Autodesk.AutoCAD.DatabaseServices.PolyFaceMesh;
+    using AcFaceRecord = Autodesk.AutoCAD.DatabaseServices.FaceRecord;
 
     public static class GeometryCreators
     {
@@ -105,6 +107,15 @@ namespace Podium_AutoCAD.Utils
                                     if (mode == GenerationMode.Solid)
                                     {
                                         if (Create3dExtrusionAlongPolylineElement(extrusion3dAlongPolylineData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                                // deal with facetedBrep data
+                                else if (item is DetailedExtrusionFacetedBrepData facetedBrepData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateFacetedBrepElement(facetedBrepData, btr, tr, db)) { processedCount++; }
                                     }
                                 }
 
@@ -323,6 +334,82 @@ namespace Podium_AutoCAD.Utils
                 ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
                 return false;
             }
+        }
+
+        public static bool CreateFacetedBrepElement(
+            DetailedExtrusionFacetedBrepData facetedBrepData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+            try
+            {
+                PolyFaceData polyFaceData = GeometryHelpers.ConvertFacesToPolyFaceData(facetedBrepData.Faces);
+                if (polyFaceData.Vertices.Count == 0)
+                {
+                    ed.WriteMessage($"\n*** Skipping FacetedBrep ({facetedBrepData.Id}): no vertices ***");
+                    return false;
+                }
+
+                using (PolyFaceMesh pfm = new PolyFaceMesh())
+                {
+                    btr.AppendEntity(pfm);
+                    tr.AddNewlyCreatedDBObject(pfm, true);
+
+                    foreach (Point3d pt in polyFaceData.Vertices)
+                    {
+                        PolyFaceMeshVertex pfmv = new PolyFaceMeshVertex(pt);
+                        pfm.AppendVertex(pfmv);
+                        tr.AddNewlyCreatedDBObject(pfmv, true);
+                    }
+
+                    foreach (int[] indices in polyFaceData.FaceIndices)
+                    {
+                        if (indices.Length < 3) continue;
+
+                        FaceRecord fr = new FaceRecord(
+                            (short)indices[0],
+                            (short)indices[1],
+                            (short)indices[2],
+                            indices.Length > 3 ? (short)indices[3] : (short)0
+                        );
+
+                        pfm.AppendFaceRecord(fr);
+                        tr.AddNewlyCreatedDBObject(fr, true);
+                    }
+
+                    if (facetedBrepData.PlacementDataList?.Any() == true)
+                    {
+                        Matrix3d finalTransform = PlacementHelpers.CalculateCompositeMatrix(facetedBrepData.PlacementDataList);
+                        pfm.TransformBy(finalTransform);
+                    }
+
+                    string nature = facetedBrepData.Nature ?? "Default";
+                    string type = facetedBrepData.Type ?? "Default";
+                    string layerName = $"Podium_{nature}_{type}";
+                    AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+                    ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+                    pfm.LayerId = layerId;
+
+                    string colorHex = facetedBrepData.Color ?? "#FFFFFF";
+                    pfm.Color = ColorHelper.HexToAcadColor(colorHex);
+
+                    ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, facetedBrepData);
+                    pfm.XData = xdata;
+
+                    return true;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\n*** ERROR Creating Faceted Brep ({facetedBrepData.Id}): {ex.Message} ***");
+                return false;
+            }
+
+            return false;
         }
 
         public static void DrawPolyline3dWithTransforms(

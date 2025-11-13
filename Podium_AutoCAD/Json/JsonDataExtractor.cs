@@ -87,6 +87,17 @@ namespace Podium_AutoCAD.Json
                             }
                         }
 
+                        // Deal with facetedBrep
+                        else if (geomType.Equals("facetedBrep", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DetailedExtrusionFacetedBrepData mappedData = GeometryMapper.MapDetailedExtrusionFacetedBrep(data, element, relationshipsByTargetId);
+
+                            if (mappedData != null)
+                            {
+                                finalDrawableDataList.Add(mappedData);
+                            }
+                        }
+
                     }
                     return finalDrawableDataList;
                 }

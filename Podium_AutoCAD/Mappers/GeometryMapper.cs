@@ -170,5 +170,64 @@ namespace Podium_AutoCAD.Mappers
                 return null;
             }
         }
+
+        public static DetailedExtrusionFacetedBrepData MapDetailedExtrusionFacetedBrep(
+        JObject? data,
+        JObject? element,
+        ILookup<string, JObject> relationshipsByTargetId
+    )
+        {
+            try
+            {
+                string? type = element.Value<string>("type");
+                string? elementId = element.Value<string>("id");
+                string? nature = element.Value<string>("nature") ?? "-";
+
+                var (parentIds, placementDataList) = JsonDataExtractor.GetPlacementData(
+                    data,
+                    elementId,
+                    relationshipsByTargetId
+                );
+
+                if (placementDataList.Count == 0)
+                {
+                    return null;
+                }
+
+                double depth = element.SelectToken("geometry.primary.value.depth")?.Value<double>() ?? 0.0;
+
+                if (depth == 0.0)
+                {
+                    return null;
+                }
+
+                string name = element.Value<string>("name") ?? "-";
+                string productVariant = element.SelectToken("dynamicFacets.productVariantID")?.Value<string>() ?? "";
+                JToken? outerLoop = element.SelectToken("geometry.primary.value.profile.outerLoop");
+                JToken? faces = element.SelectToken("geometry.primary.value.faces");
+
+                JToken colorToken = element.SelectToken("geometry.primary.style.value.color");
+                string colorHex = ColorHelper.JTokenToHexString(colorToken);
+
+                return new DetailedExtrusionFacetedBrepData
+                {
+                    Id = elementId,
+                    Type = type,
+                    Nature = nature,
+                    Name = name,
+                    Faces = faces ?? new JObject(),
+                    Color = colorHex,
+                    Depth = depth,
+                    ProductVariant = productVariant,
+                    ParentIds = parentIds,
+                    PlacementDataList = placementDataList,
+                    OriginalJObject = element
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 }
