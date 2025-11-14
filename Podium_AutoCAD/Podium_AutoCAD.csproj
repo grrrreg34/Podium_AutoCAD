@@ -17,6 +17,7 @@
       <None Remove="Resources\podium_logo_32x32.png" />
       <None Remove="Resources\podium_logo_64x64.png" />
       <None Remove="Resources\read_metrics_64x64.png" />
+      <None Remove="Resources\services_64x64.png" />
       <None Remove="Resources\spatial_64x64.png" />
       <None Remove="Resources\structure_64x64.png" />
     </ItemGroup>
@@ -65,6 +66,9 @@
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
     <Resource Include="Resources\read_metrics_64x64.png">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </Resource>
+    <Resource Include="Resources\services_64x64.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
     <Resource Include="Resources\spatial_64x64.png">

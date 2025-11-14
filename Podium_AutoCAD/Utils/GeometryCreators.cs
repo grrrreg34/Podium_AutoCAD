@@ -128,6 +128,15 @@ namespace Podium_AutoCAD.Utils
                                     }
                                 }
 
+                                // deal with sweptDisc data
+                                else if (item is DetailedSweptDiscData sweptDiscData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateSweptDiscElement(sweptDiscData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
                             }
                             catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
                             {
@@ -160,6 +169,159 @@ namespace Podium_AutoCAD.Utils
             {
                 elementCreationProgress.Stop();
             }
+        }
+
+        public static void DrawPolyline3dWithTransforms(
+            DetailedPolyline3dData polylineData,
+            JObject jsonData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            Matrix3d totalTransform = Matrix3d.Identity;
+            if (polylineData.PlacementDataList.Any())
+            {
+                totalTransform = PlacementHelpers.CalculateCompositeMatrix(polylineData.PlacementDataList);
+            }
+
+            JArray jsonCoords = polylineData.Coordinates as JArray;
+
+            if (jsonCoords == null || !jsonCoords.Any())
+            {
+                return;
+            }
+
+            string layerName = "Podium_Site_Boundary";
+            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 2);
+            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+
+            using (Polyline3d poly3d = new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(), true))
+            {
+                poly3d.LayerId = layerId;
+
+                btr.AppendEntity(poly3d);
+                tr.AddNewlyCreatedDBObject(poly3d, true);
+
+                foreach (JObject coord in jsonCoords.OfType<JObject>())
+                {
+                    double x = coord.Value<double>("x");
+                    double y = coord.Value<double>("y");
+                    double z = coord.Value<double>("z");
+
+                    Point3d pt = new Point3d(x, y, z);
+
+                    pt = pt.TransformBy(totalTransform);
+
+                    using (PolylineVertex3d vertex = new PolylineVertex3d(pt))
+                    {
+                        poly3d.AppendVertex(vertex);
+                        tr.AddNewlyCreatedDBObject(vertex, true);
+                    }
+                }
+            }
+        }
+
+        public static ObjectId CreateBlockDefinition(
+            DetailedExtrusionData extrusionData,
+            Transaction tr,
+            Database db
+        )
+        {
+            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+            List<Point3d> rawPoints = GeometryHelpers
+                .ConvertOuterLoopToPoints(extrusionData.OuterLoop)
+                .Select(p => new Point3d(p.X, p.Y, 0.0))
+                .ToList();
+
+            if (rawPoints.Count < 3)
+            {
+                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Block skipped.");
+                return ObjectId.Null;
+            }
+
+            //string geometryHash = GeometryHelpers.CalculatePolylineHash(rawPoints);
+            //string blockName = $"PODIUM_PROF_{geometryHash}";
+            string blockName = $"PODIUM_BLOCK_{extrusionData.Id}";
+
+            BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+
+            if (bt.Has(blockName))
+            {
+                return bt[blockName];
+            }
+
+            bt.UpgradeOpen();
+
+            BlockTableRecord newBlockDef = new BlockTableRecord
+            {
+                Name = blockName,
+                Origin = Point3d.Origin
+            };
+
+            ObjectId blockDefId = bt.Add(newBlockDef);
+            tr.AddNewlyCreatedDBObject(newBlockDef, true);
+
+            Polyline poly = new Polyline();
+            for (int i = 0; i < rawPoints.Count; i++)
+            {
+                poly.AddVertexAt(i, new Point2d(rawPoints[i].X, rawPoints[i].Y), 0, 0, 0);
+            }
+            poly.Closed = true;
+
+            newBlockDef.AppendEntity(poly);
+            tr.AddNewlyCreatedDBObject(poly, true);
+
+            return blockDefId;
+        }
+
+        public static bool CreateBlockElement(
+            DetailedExtrusionData extrusionData,
+            BlockTableRecord btr,
+            Transaction tr,
+            Database db
+        )
+        {
+            ObjectId blockDefId = CreateBlockDefinition(extrusionData, tr, db);
+
+            if (blockDefId.IsNull)
+            {
+                return false;
+            }
+
+            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+            string layerName = "Podium_" + (extrusionData.Type ?? "Default");
+            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+
+            Matrix3d finalTransform = Matrix3d.Identity;
+            if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
+            {
+                finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusionData.PlacementDataList);
+
+                Point3d currentOrigin = Point3d.Origin + finalTransform.Translation;
+                double zCorrection = -currentOrigin.Z;
+                Matrix3d correctionMatrix = Matrix3d.Displacement(new Vector3d(0.0, 0.0, zCorrection));
+
+                finalTransform = correctionMatrix * finalTransform;
+            }
+
+            string elementId = extrusionData.Id;
+
+            BlockReference blockRef = new BlockReference(Point3d.Origin, blockDefId);
+            {
+                blockRef.LayerId = layerId;
+                blockRef.Color = AcColor.FromRgb(0, 255, 0);
+
+                blockRef.TransformBy(finalTransform);
+
+                btr.AppendEntity(blockRef);
+                tr.AddNewlyCreatedDBObject(blockRef, true);
+
+                PlacementHelpers.SaveOriginalMatrix(blockRef, tr, finalTransform, elementId);
+            }
+
+            return true;
         }
 
         public static bool Create2dExtrusionElement(
@@ -241,7 +403,7 @@ namespace Podium_AutoCAD.Utils
             }
             catch (System.Exception ex)
             {
-                ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
+                //ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
                 return false;
             }
         }
@@ -252,98 +414,100 @@ namespace Podium_AutoCAD.Utils
             Transaction tr,
             Database db
         )
-        {
-            var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
-
-            List<Point3d> points = GeometryHelpers.ConvertOuterLoopToPoints(extrusion3dAlongPolylineData.OuterLoop)
-                .Select(p => new Point3d(p.X, p.Y, 0.0))
-                .ToList();
-
-            if (points.Count < 3) return false;
-
-            List<Point3d> pathPoints = GeometryHelpers.ConvertPathTo3DPoints(extrusion3dAlongPolylineData.ExtrusionPath)
-                .Select(p => new Point3d(p.X, p.Y, p.Z))
-                .ToList();
-
-            if (pathPoints.Count < 2) return false;
-
-            try
             {
-                using (Polyline poly = new Polyline())
+                var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
+
+                Matrix3d finalTransform = Matrix3d.Identity;
+                if (extrusion3dAlongPolylineData.PlacementDataList != null && extrusion3dAlongPolylineData.PlacementDataList.Any())
                 {
-                    for (int i = 0; i < points.Count; i++)
+                    finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusion3dAlongPolylineData.PlacementDataList);
+                }
+
+                List<Point3d> points = GeometryHelpers.ConvertOuterLoopToPoints(extrusion3dAlongPolylineData.OuterLoop)
+                    .Select(p => new Point3d(p.X, p.Y, 0.0))
+                    .ToList();
+
+                if (points.Count < 3) return false;
+                
+                List<Point3d> pathPoints = GeometryHelpers.ConvertPathTo3DPoints(extrusion3dAlongPolylineData.ExtrusionPath)
+                        .Select(p => new Point3d(p.X, p.Y, p.Z))
+                        .ToList();
+
+                if (pathPoints.Count < 2) return false;
+
+                for (int i = 0; i < pathPoints.Count; i++)
+                {
+                    pathPoints[i] = pathPoints[i].TransformBy(finalTransform);
+                }
+
+                try
+                {
+                    using (Polyline poly = new Polyline())
                     {
-                        poly.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
-                    }
-
-                    if (poly.Area == 0) return false;
-                    poly.Closed = true;
-
-                    DBObjectCollection curves = new DBObjectCollection();
-                    curves.Add(poly);
-
-                    DBObjectCollection regions = AcRegion.CreateFromCurves(curves);
-
-                    if (regions.Count == 0)
-                    {
-                        return false;
-                    }
-
-                    using (AcRegion profileRegion = (AcRegion)regions[0])
-                    using (Polyline3d sweepPath = new Polyline3d(
-                        Poly3dType.SimplePoly,
-                        new Point3dCollection(pathPoints.ToArray()),
-                        false)
-                    )
-
-                    using (Solid3d solid = new Solid3d())
-                    {
-                        SweepOptionsBuilder sob = new SweepOptionsBuilder
+                        for (int i = 0; i < points.Count; i++)
                         {
-                            Align = SweepOptionsAlignOption.AlignSweepEntityToPath,
-                            BasePoint = sweepPath.StartPoint,
-                            Bank = false
-                        };
-
-                        using (SweepOptions sweepOpts = sob.ToSweepOptions())
-                        {
-                            solid.CreateSweptSolid(profileRegion, sweepPath, sweepOpts);
+                            poly.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
                         }
 
-                        Matrix3d finalTransform = Matrix3d.Identity;
-                        if (extrusion3dAlongPolylineData.PlacementDataList != null && extrusion3dAlongPolylineData.PlacementDataList.Any())
+                        if (poly.Area == 0) return false;
+                        poly.Closed = true;
+
+                        DBObjectCollection curves = new DBObjectCollection();
+                        curves.Add((DBObject)poly.Clone());
+
+                        DBObjectCollection regions = AcRegion.CreateFromCurves(curves);
+                            curves.Dispose(); 
+
+                        if (regions.Count == 0) return false;
+
+                        using (AcRegion profileRegion = (AcRegion)regions[0])
+                        using (Polyline3d sweepPath = new Polyline3d(
+                            Poly3dType.SimplePoly,
+                            new Point3dCollection(pathPoints.ToArray()),
+                            false)
+                        )
+                        using (Solid3d solid = new Solid3d())
                         {
-                            finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusion3dAlongPolylineData.PlacementDataList);
-                            solid.TransformBy(finalTransform);
+                            SweepOptionsBuilder sob = new SweepOptionsBuilder
+                            {
+                                Align = SweepOptionsAlignOption.AlignSweepEntityToPath,
+                                BasePoint = Point3d.Origin,
+                                Bank = false
+                            };
+
+                            using (SweepOptions sweepOpts = sob.ToSweepOptions())
+                            {
+                                solid.CreateSweptSolid(profileRegion, sweepPath, sweepOpts);
+                            }
+
+                            btr.AppendEntity(solid);
+                            tr.AddNewlyCreatedDBObject(solid, true);
+
+                            string nature = extrusion3dAlongPolylineData.Nature ?? "Default";
+                            string type = extrusion3dAlongPolylineData.Type ?? "Default";
+                            string layerName = $"Podium_{nature}_{type}";
+                            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+                            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+                            solid.LayerId = layerId;
+
+                            string colorHex = extrusion3dAlongPolylineData.Color ?? "#FFFFFF";
+                            solid.Color = ColorHelper.HexToAcadColor(colorHex);
+
+                            ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusion3dAlongPolylineData);
+                            solid.XData = xdata;
+
+                            regions.Dispose();
+
+                            return true;
                         }
-
-                        string nature = extrusion3dAlongPolylineData.Nature ?? "Default";
-                        string type = extrusion3dAlongPolylineData.Type ?? "Default";
-
-                        AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
-                        string layerName = $"Podium_{nature}_{type}";
-
-                        ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
-                        solid.LayerId = layerId;
-                        string colorHex = extrusion3dAlongPolylineData.Color ?? "#FFFFFF";
-                        solid.Color = ColorHelper.HexToAcadColor(colorHex);
-
-                        btr.AppendEntity(solid);
-                        tr.AddNewlyCreatedDBObject(solid, true);
-
-                        ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusion3dAlongPolylineData);
-                        solid.XData = xdata;
-
-                        return true;
                     }
                 }
+                catch (System.Exception ex)
+                {
+                    ed.WriteMessage($"\n*** ERROR Creating 3D Extrusion ({extrusion3dAlongPolylineData.Id}): {ex.Message} ***");
+                    return false;
+                }
             }
-            catch (System.Exception ex)
-            {
-                ed.WriteMessage($"\n*** DEBUG CRASH: FAILED: {ex.Message} ***");
-                return false;
-            }
-        }
 
         public static bool CreateFacetedBrepElement(
             DetailedExtrusionFacetedBrepData facetedBrepData,
@@ -500,157 +664,100 @@ namespace Podium_AutoCAD.Utils
             }
         }
 
-        public static void DrawPolyline3dWithTransforms(
-            DetailedPolyline3dData polylineData,
-            JObject jsonData,
+        public static bool CreateSweptDiscElement(
+            DetailedSweptDiscData sweptDiscData,
             BlockTableRecord btr,
-            Transaction tr,
-            Database db
-        )
-        {
-            Matrix3d totalTransform = Matrix3d.Identity;
-            if (polylineData.PlacementDataList.Any())
-            {
-                totalTransform = PlacementHelpers.CalculateCompositeMatrix(polylineData.PlacementDataList);
-            }
-
-            JArray jsonCoords = polylineData.Coordinates as JArray;
-
-            if (jsonCoords == null || !jsonCoords.Any())
-            {
-                return;
-            }
-
-            string layerName = "Podium_Site_Boundary";
-            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 2);
-            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
-
-            using (Polyline3d poly3d = new Polyline3d(Poly3dType.SimplePoly, new Point3dCollection(), true))
-            {
-                poly3d.LayerId = layerId;
-
-                btr.AppendEntity(poly3d);
-                tr.AddNewlyCreatedDBObject(poly3d, true);
-
-                foreach (JObject coord in jsonCoords.OfType<JObject>())
-                {
-                    double x = coord.Value<double>("x");
-                    double y = coord.Value<double>("y");
-                    double z = coord.Value<double>("z");
-
-                    Point3d pt = new Point3d(x, y, z);
-
-                    pt = pt.TransformBy(totalTransform);
-
-                    using (PolylineVertex3d vertex = new PolylineVertex3d(pt))
-                    {
-                        poly3d.AppendVertex(vertex);
-                        tr.AddNewlyCreatedDBObject(vertex, true);
-                    }
-                }
-            }
-        }
-        
-        public static ObjectId CreateBlockDefinition(
-            DetailedExtrusionData extrusionData,
             Transaction tr,
             Database db
         )
         {
             var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
 
-            List<Point3d> rawPoints = GeometryHelpers
-                .ConvertOuterLoopToPoints(extrusionData.OuterLoop)
-                .Select(p => new Point3d(p.X, p.Y, 0.0))
-                .ToList();
-
-            if (rawPoints.Count < 3)
+            try
             {
-                ed.WriteMessage($"\nDEBUG FAIL: {extrusionData.Id} - Less than 3 points ({rawPoints.Count}). Block skipped.");
-                return ObjectId.Null;
+                Matrix3d finalTransform = Matrix3d.Identity;
+                if (sweptDiscData.PlacementDataList != null && sweptDiscData.PlacementDataList.Any())
+                {
+                    finalTransform = PlacementHelpers.CalculateCompositeMatrix(sweptDiscData.PlacementDataList);
+                }
+
+                Point3d startPoint = GeometryHelpers.ConvertJTokenToPoint3d(sweptDiscData.StartPoint);
+                Point3d endPoint = GeometryHelpers.ConvertJTokenToPoint3d(sweptDiscData.EndPoint);
+
+                startPoint = startPoint.TransformBy(finalTransform);
+                endPoint = endPoint.TransformBy(finalTransform);
+
+                if (startPoint.IsEqualTo(endPoint))
+                {
+                    ed.WriteMessage($"\n*** ERROR Creating SweptDisc Element ({sweptDiscData.Id}): Path length is zero (StartPoint == EndPoint). ***");
+                    return false;
+                }
+
+                Vector3d pathDir = endPoint - startPoint;
+
+                double radius = sweptDiscData.Radius;
+                if (radius <= 0.0)
+                {
+                    ed.WriteMessage($"\n*** ERROR Creating SweptDisc Element ({sweptDiscData.Id}): Radius is zero or negative. ***");
+                    return false;
+                }
+
+                using (Line pathCurve = new Line(startPoint, endPoint))
+                {
+                    using (Circle profileCircle = new Circle(startPoint, pathDir, radius))
+                    {
+                        DBObjectCollection curves = new DBObjectCollection();
+                        curves.Add((DBObject)profileCircle.Clone());
+                        DBObjectCollection regions = AcRegion.CreateFromCurves(curves);
+
+                        curves.Dispose();
+
+                        if (regions.Count == 0)
+                        {
+                            ed.WriteMessage($"\nWarning: Could not create region from circle profile for ID: {sweptDiscData.Id}");
+                            if (regions != null) regions.Dispose();
+                            return false;
+                        }
+
+                        using (AcRegion profileRegion = (AcRegion)regions[0])
+                        {
+                            using (Solid3d solid = new Solid3d())
+                            {
+                                using (SweepOptions sweepOpts = new SweepOptions())
+                                {
+                                    solid.CreateSweptSolid(profileRegion, pathCurve, sweepOpts);
+                                }
+
+                                string nature = sweptDiscData.Nature ?? "Default";
+                                string type = sweptDiscData.Type ?? "Default";
+                                string layerName = $"Podium_{nature}_{type}";
+
+                                AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
+                                ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
+                                solid.LayerId = layerId;
+
+                                string colorHex = sweptDiscData.Color ?? "#FFFFFF";
+                                solid.Color = ColorHelper.HexToAcadColor(colorHex);
+
+                                btr.AppendEntity(solid);
+                                tr.AddNewlyCreatedDBObject(solid, true);
+
+                                ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, sweptDiscData);
+                                solid.XData = xdata;
+
+                                regions.Dispose();
+
+                                return true;
+                            }
+                        }
+                    }
+                }
             }
-
-            //string geometryHash = GeometryHelpers.CalculatePolylineHash(rawPoints);
-            //string blockName = $"PODIUM_PROF_{geometryHash}";
-            string blockName = $"PODIUM_BLOCK_{extrusionData.Id}";
-
-            BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-
-            if (bt.Has(blockName))
+            catch (System.Exception ex)
             {
-                return bt[blockName];
-            }
-
-            bt.UpgradeOpen();
-
-            BlockTableRecord newBlockDef = new BlockTableRecord
-            {
-                Name = blockName,
-                Origin = Point3d.Origin
-            };
-
-            ObjectId blockDefId = bt.Add(newBlockDef);
-            tr.AddNewlyCreatedDBObject(newBlockDef, true);
-
-            Polyline poly = new Polyline();
-            for (int i = 0; i < rawPoints.Count; i++)
-            {
-                poly.AddVertexAt(i, new Point2d(rawPoints[i].X, rawPoints[i].Y), 0, 0, 0);
-            }
-            poly.Closed = true;
-
-            newBlockDef.AppendEntity(poly);
-            tr.AddNewlyCreatedDBObject(poly, true);
-
-            return blockDefId;
-        }
-
-        public static bool CreateBlockElement(
-            DetailedExtrusionData extrusionData,
-            BlockTableRecord btr,
-            Transaction tr,
-            Database db
-        )
-        {
-            ObjectId blockDefId = CreateBlockDefinition(extrusionData, tr, db);
-
-            if (blockDefId.IsNull)
-            {
+                ed.WriteMessage($"\n*** ERROR Creating SweptDisc Element ({sweptDiscData.Id}): {ex.Message} ***");
                 return false;
             }
-
-            AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
-            string layerName = "Podium_" + (extrusionData.Type ?? "Default");
-            ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
-
-            Matrix3d finalTransform = Matrix3d.Identity;
-            if (extrusionData.PlacementDataList != null && extrusionData.PlacementDataList.Any())
-            {
-                finalTransform = PlacementHelpers.CalculateCompositeMatrix(extrusionData.PlacementDataList);
-
-                Point3d currentOrigin = Point3d.Origin + finalTransform.Translation;
-                double zCorrection = -currentOrigin.Z;
-                Matrix3d correctionMatrix = Matrix3d.Displacement(new Vector3d(0.0, 0.0, zCorrection));
-
-                finalTransform = correctionMatrix * finalTransform;
-            }
-
-            string elementId = extrusionData.Id;
-
-            BlockReference blockRef = new BlockReference(Point3d.Origin, blockDefId);
-            {
-                blockRef.LayerId = layerId;
-                blockRef.Color = AcColor.FromRgb(0, 255, 0);
-
-                blockRef.TransformBy(finalTransform);
-
-                btr.AppendEntity(blockRef);
-                tr.AddNewlyCreatedDBObject(blockRef, true);
-
-                PlacementHelpers.SaveOriginalMatrix(blockRef, tr, finalTransform, elementId);
-            }
-
-            return true;
         }
     }
 }

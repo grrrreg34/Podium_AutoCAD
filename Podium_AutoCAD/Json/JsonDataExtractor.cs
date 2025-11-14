@@ -115,6 +115,61 @@ namespace Podium_AutoCAD.Json
                             }
                         }
 
+                        // Deal with sweptDisk
+                        else if (geomType.Equals("sweptDisk", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DetailedSweptDiscData mappedData = GeometryMapper.MapDetailedSweptDiscData(data, element, relationshipsByTargetId);
+
+                            if (mappedData != null)
+                            {
+                                finalDrawableDataList.Add(mappedData);
+                            }
+                        }
+
+                        // Deal with geometryCollection
+                        else if (geomType.Equals("geometryCollection", StringComparison.OrdinalIgnoreCase))
+                        {
+                            JObject templates = element.SelectToken("geometry.primary.value.templates") as JObject;
+                            if (templates == null)
+                            {
+                                continue;
+                            }
+
+                            foreach (var templatePair in templates)
+                            {
+                                JObject templateDefinition = templatePair.Value as JObject;
+                                if (templateDefinition == null) continue;
+                                string templateId = templatePair.Key;
+                                string geometryType = templateDefinition.Value<string>("type");
+
+                                switch (geometryType)
+                                {
+                                    case "sweptDisk":
+                                        DetailedSweptDiscData mappedSweptDiscData = GeometryMapper.MapTemplateSweptDiscData(data, element, templateDefinition, templateId, relationshipsByTargetId);
+
+                                        if (mappedSweptDiscData != null)
+                                        {
+                                            finalDrawableDataList.Add(mappedSweptDiscData);
+                                        }
+
+                                        break;
+
+                                    case "extrusion3dAlongPolyline":
+                                        DetailedExtrusion3dAlongPolylineData mappedExtrusion3dAlongPolylineData = GeometryMapper.MapTemplateExtrusion3dAlongPolyline(data, element, templateDefinition, templateId, relationshipsByTargetId);
+
+                                        if (mappedExtrusion3dAlongPolylineData != null)
+                                        {
+                                            finalDrawableDataList.Add(mappedExtrusion3dAlongPolylineData);
+                                        }
+
+                                        break;
+
+                                    default:
+                                        break;
+                                }
+                            }
+                        }
+
                     }
                     return finalDrawableDataList;
                 }

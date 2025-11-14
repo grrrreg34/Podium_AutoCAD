@@ -101,31 +101,37 @@ namespace Podium_AutoCAD.Commands
             }
         }
 
-        [CommandMethod("PODIUM_GENERATEALLELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        [CommandMethod("PODIUM_GENERATE_ALL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateAllElements()
         {
             GeometryCreators.GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
         }
 
-        [CommandMethod("PODIUM_GENERATESPATIALELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        [CommandMethod("PODIUM_GENERATE_SPATIAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateSpatialElements()
         {
             GeometryCreators.GenerateElementsCore(FilterHelpers.SpatialCreationFilter, GenerationMode.Solid);
         }
 
-        [CommandMethod("PODIUM_GENERATESTRUCTURALELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        [CommandMethod("PODIUM_GENERATE_STRUCTURAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateStructuralElements()
         {
             GeometryCreators.GenerateElementsCore(FilterHelpers.StructureCreationFilter, GenerationMode.Solid);
         }
 
-        [CommandMethod("PODIUM_GENERATEBUILDINGSECTIONS", CommandFlags.Modal | CommandFlags.Session)]
+        [CommandMethod("PODIUM_GENERATE_SERVICES_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
+        public static void GenerateServicesElements()
+        {
+            GeometryCreators.GenerateElementsCore(FilterHelpers.ServicesCreationFilter, GenerationMode.Solid);
+        }
+
+        [CommandMethod("PODIUM_GENERATE_BUILDING_SECTIONS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateTrackingPolylines()
         {
             GeometryCreators.GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
         }
 
-        [CommandMethod("PODIUM_CHECKPLACEMENT", CommandFlags.Modal)]
+        [CommandMethod("PODIUM_CHECK_PLACEMENT", CommandFlags.Modal)]
         public static void CheckPlacement()
         {
             var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
@@ -231,7 +237,7 @@ namespace Podium_AutoCAD.Commands
             }
         }
 
-        [CommandMethod("PODIUM_READXDATA")]
+        [CommandMethod("PODIUM_READ_XDATA")]
         public static void ReadPodiumXDataDirect()
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;

@@ -42,7 +42,8 @@ namespace Podium_AutoCAD.Filters
                 return false;
             }
 
-            if (name.Contains("Ramp Storey"))
+            string pattern = @"^Ramp Storey\s\d+$";
+            if (Regex.IsMatch(name, pattern))
             {
                 return false;
             }
@@ -67,6 +68,25 @@ namespace Podium_AutoCAD.Filters
             }
 
             if ( nature != "structural")
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool ServicesCreationFilter(JObject element)
+        {
+            string? type = element.Value<string>("type");
+            string? nature = element.Value<string>("nature");
+            string? name = element.Value<string>("name");
+
+            if (type == null || nature == null || name == null)
+            {
+                return false;
+            }
+
+            if (nature != "services")
             {
                 return false;
             }

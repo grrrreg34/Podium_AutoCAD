@@ -69,7 +69,7 @@ namespace Podium_AutoCAD.UI
 
             RibbonButton generatePolylinesButton = CreateRibbonButton(
                 "Create\nBoundaries",
-                "PODIUM_GENERATEBUILDINGSECTIONS",
+                "PODIUM_GENERATE_BUILDING_SECTIONS",
                 CommandMethods.GenerateTrackingPolylines,
                 "boundaries_64x64.png"
             );
@@ -77,7 +77,7 @@ namespace Podium_AutoCAD.UI
 
             RibbonButton updateModelDataButton = CreateRibbonButton(
                 "Patch\nBoundaries",
-                "PODIUM_CHECKPLACEMENT",
+                "PODIUM_CHECK_PLACEMENT",
                 CommandMethods.CheckPlacement,
                 "boundaries_new_64x64.png"
             );
@@ -87,7 +87,7 @@ namespace Podium_AutoCAD.UI
 
             RibbonButton generateAllElementsButton = CreateRibbonButton(
                 "Create\nAll",
-                "PODIUM_GENERATEALLELEMENTS",
+                "PODIUM_GENERATE_ALL_ELEMENTS",
                 CommandMethods.GenerateAllElements,
                 "all_3d_64x64.png"
             );
@@ -95,7 +95,7 @@ namespace Podium_AutoCAD.UI
 
             RibbonButton generateSpatialButton = CreateRibbonButton(
                 "Create\nSpatial",
-                "PODIUM_GENERATESPATIALELEMENTS",
+                "PODIUM_GENERATE_SPATIAL_ELEMENTS",
                 CommandMethods.GenerateSpatialElements,
                 "spatial_64x64.png"
             );
@@ -103,17 +103,25 @@ namespace Podium_AutoCAD.UI
 
             RibbonButton generateStructureButton = CreateRibbonButton(
                 "Create\nStructure",
-                "PODIUM_GENERATESTRUCTURALELEMENTS",
+                "PODIUM_GENERATE_STRUCTURAL_ELEMENTS",
                 CommandMethods.GenerateStructuralElements,
                 "structure_64x64.png"
             );
             panelSource.Items.Add(generateStructureButton);
 
+            RibbonButton generateServicesButton = CreateRibbonButton(
+                "Create\nServices",
+                "PODIUM_GENERATE_SERVICES_ELEMENTS",
+                CommandMethods.GenerateServicesElements,
+                "services_64x64.png"
+            );
+            panelSource.Items.Add(generateServicesButton);
+
             panelSource.Items.Add(new RibbonSeparator());
 
             RibbonButton readParametersButton = CreateRibbonButton(
                 "Read\nProperties",
-                "PODIUM_READXDATA",
+                "PODIUM_READ_XDATA",
                 CommandMethods.ReadPodiumXDataDirect,
                 "read_metrics_64x64.png"
             );
