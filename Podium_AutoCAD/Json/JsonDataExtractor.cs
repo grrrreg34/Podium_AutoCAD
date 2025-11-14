@@ -139,8 +139,14 @@ namespace Podium_AutoCAD.Json
                             {
                                 JObject templateDefinition = templatePair.Value as JObject;
                                 if (templateDefinition == null) continue;
-                                string templateId = templatePair.Key;
                                 string geometryType = templateDefinition.Value<string>("type");
+
+                                string templateId = templatePair.Key;
+                                string combinedElementId = elementId + "-" + templateId;
+                                if (existingIds.Contains(combinedElementId))
+                                {
+                                    continue;
+                                }
 
                                 switch (geometryType)
                                 {

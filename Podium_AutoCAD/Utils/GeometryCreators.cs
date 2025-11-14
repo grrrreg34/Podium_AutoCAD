@@ -429,7 +429,6 @@ namespace Podium_AutoCAD.Utils
 
                 if (points.Count < 3)
                 {
-                    ed.WriteMessage($"\nWarning: Profile loop has fewer than 3 points for ID: {extrusion3dAlongPolylineData.Id}");
                     return false;
                 }
 
@@ -439,7 +438,6 @@ namespace Podium_AutoCAD.Utils
 
                 if (pathPoints.Count < 2)
                 {
-                    ed.WriteMessage($"\nWarning: Extrusion path has fewer than 2 points for ID: {extrusion3dAlongPolylineData.Id}");
                     return false;
                 }
 
@@ -450,7 +448,6 @@ namespace Podium_AutoCAD.Utils
 
                 if (pathPoints[0].IsEqualTo(pathPoints[1]))
                 {
-                    ed.WriteMessage($"\n*** ERROR Creating 3D Extrusion ({extrusion3dAlongPolylineData.Id}): Transformed path is zero-length. ***");
                     return false;
                 }
 
@@ -461,7 +458,6 @@ namespace Podium_AutoCAD.Utils
 
                 if (Math.Abs(directionVector.DotProduct(worldX)) > 0.999)
                 {
-                    ed.WriteMessage($"\nDEBUG: Applying 90-degree correction for X-axis aligned path: {extrusion3dAlongPolylineData.Id}");
                     Matrix3d correctionMatrix = Matrix3d.Rotation(Math.PI / 2.0, worldZ, Point3d.Origin);
 
                     for (int i = 0; i < points.Count; i++)
@@ -507,7 +503,6 @@ namespace Podium_AutoCAD.Utils
 
                         if (regions.Count == 0)
                         {
-                            ed.WriteMessage($"\nWarning: Could not create region from profile for ID: {extrusion3dAlongPolylineData.Id}");
                             return false;
                         }
 

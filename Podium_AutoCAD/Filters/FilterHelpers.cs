@@ -48,6 +48,11 @@ namespace Podium_AutoCAD.Filters
                 return false;
             }
 
+            if (name.Contains("Zone"))
+            {
+                return false;
+            }
+
             if (IsTypeExcluded(type))
             {
                 return false;
@@ -110,7 +115,13 @@ namespace Podium_AutoCAD.Filters
                 return false;
             }
 
-            if (name.Contains("Ramp Storey"))
+            string pattern = @"^Ramp Storey\s\d+$";
+            if (Regex.IsMatch(name, pattern))
+            {
+                return false;
+            }
+
+            if (name.Contains("Zone"))
             {
                 return false;
             }
