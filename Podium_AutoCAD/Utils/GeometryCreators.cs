@@ -427,38 +427,89 @@ namespace Podium_AutoCAD.Utils
                     .Select(p => new Point3d(p.X, p.Y, 0.0))
                     .ToList();
 
-                if (points.Count < 3) return false;
-                
-                List<Point3d> pathPoints = GeometryHelpers.ConvertPathTo3DPoints(extrusion3dAlongPolylineData.ExtrusionPath)
-                        .Select(p => new Point3d(p.X, p.Y, p.Z))
-                        .ToList();
+                if (points.Count < 3)
+                {
+                    ed.WriteMessage($"\nWarning: Profile loop has fewer than 3 points for ID: {extrusion3dAlongPolylineData.Id}");
+                    return false;
+                }
 
-                if (pathPoints.Count < 2) return false;
+                List<Point3d> pathPoints = GeometryHelpers.ConvertPathTo3DPoints(extrusion3dAlongPolylineData.ExtrusionPath)
+                    .Select(p => new Point3d(p.X, p.Y, p.Z))
+                    .ToList();
+
+                if (pathPoints.Count < 2)
+                {
+                    ed.WriteMessage($"\nWarning: Extrusion path has fewer than 2 points for ID: {extrusion3dAlongPolylineData.Id}");
+                    return false;
+                }
 
                 for (int i = 0; i < pathPoints.Count; i++)
                 {
                     pathPoints[i] = pathPoints[i].TransformBy(finalTransform);
                 }
 
+                if (pathPoints[0].IsEqualTo(pathPoints[1]))
+                {
+                    ed.WriteMessage($"\n*** ERROR Creating 3D Extrusion ({extrusion3dAlongPolylineData.Id}): Transformed path is zero-length. ***");
+                    return false;
+                }
+
+                Point3d ptStartTransformed = pathPoints[0];
+                Vector3d directionVector = (pathPoints[1] - ptStartTransformed).GetNormal();
+                Vector3d worldX = Vector3d.XAxis;
+                Vector3d worldZ = Vector3d.ZAxis;
+
+                if (Math.Abs(directionVector.DotProduct(worldX)) > 0.999)
+                {
+                    ed.WriteMessage($"\nDEBUG: Applying 90-degree correction for X-axis aligned path: {extrusion3dAlongPolylineData.Id}");
+                    Matrix3d correctionMatrix = Matrix3d.Rotation(Math.PI / 2.0, worldZ, Point3d.Origin);
+
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        points[i] = points[i].TransformBy(correctionMatrix);
+                    }
+                }
+
+                Vector3d newZ = directionVector;
+                Vector3d upVector = worldZ;
+
+                if (Math.Abs(newZ.DotProduct(worldZ)) > 0.999)
+                {
+                    upVector = Vector3d.YAxis;
+                }
+
+                Vector3d newX = upVector.CrossProduct(newZ).GetNormal();
+                Vector3d newY = newZ.CrossProduct(newX).GetNormal();
+
+                Matrix3d profilePlacementMatrix = Matrix3d.AlignCoordinateSystem(
+                    Point3d.Origin, Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis,
+                    ptStartTransformed, newX, newY, newZ
+                );
+
                 try
                 {
-                    using (Polyline poly = new Polyline())
+                    for (int i = 0; i < points.Count; i++)
                     {
-                        for (int i = 0; i < points.Count; i++)
-                        {
-                            poly.AddVertexAt(i, new Point2d(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
-                        }
+                        points[i] = points[i].TransformBy(profilePlacementMatrix);
+                    }
 
-                        if (poly.Area == 0) return false;
-                        poly.Closed = true;
-
+                    using (Polyline3d poly3dProfile = new Polyline3d(
+                        Poly3dType.SimplePoly,
+                        new Point3dCollection(points.ToArray()),
+                        true)
+                    )
+                    {
                         DBObjectCollection curves = new DBObjectCollection();
-                        curves.Add((DBObject)poly.Clone());
+                        curves.Add((DBObject)poly3dProfile.Clone());
 
                         DBObjectCollection regions = AcRegion.CreateFromCurves(curves);
-                            curves.Dispose(); 
+                        curves.Dispose();
 
-                        if (regions.Count == 0) return false;
+                        if (regions.Count == 0)
+                        {
+                            ed.WriteMessage($"\nWarning: Could not create region from profile for ID: {extrusion3dAlongPolylineData.Id}");
+                            return false;
+                        }
 
                         using (AcRegion profileRegion = (AcRegion)regions[0])
                         using (Polyline3d sweepPath = new Polyline3d(
@@ -470,9 +521,8 @@ namespace Podium_AutoCAD.Utils
                         {
                             SweepOptionsBuilder sob = new SweepOptionsBuilder
                             {
-                                Align = SweepOptionsAlignOption.AlignSweepEntityToPath,
-                                BasePoint = Point3d.Origin,
-                                Bank = false
+                                BasePoint = ptStartTransformed,
+                                Bank = true
                             };
 
                             using (SweepOptions sweepOpts = sob.ToSweepOptions())
@@ -480,12 +530,10 @@ namespace Podium_AutoCAD.Utils
                                 solid.CreateSweptSolid(profileRegion, sweepPath, sweepOpts);
                             }
 
-                            btr.AppendEntity(solid);
-                            tr.AddNewlyCreatedDBObject(solid, true);
-
                             string nature = extrusion3dAlongPolylineData.Nature ?? "Default";
                             string type = extrusion3dAlongPolylineData.Type ?? "Default";
                             string layerName = $"Podium_{nature}_{type}";
+
                             AcColor layerColor = AcColor.FromColorIndex(ColorMethod.ByAci, 1);
                             ObjectId layerId = PropertyHelpers.CheckOrCreateLayer(tr, db, layerName, layerColor);
                             solid.LayerId = layerId;
@@ -493,23 +541,27 @@ namespace Podium_AutoCAD.Utils
                             string colorHex = extrusion3dAlongPolylineData.Color ?? "#FFFFFF";
                             solid.Color = ColorHelper.HexToAcadColor(colorHex);
 
+                            // 9. Add Entity to Database
+                            btr.AppendEntity(solid);
+                            tr.AddNewlyCreatedDBObject(solid, true);
+
                             ResultBuffer xdata = PropertyHelpers.CreateXData(GlobalConstants.PODIUM_APP_NAME, extrusion3dAlongPolylineData);
                             solid.XData = xdata;
 
                             regions.Dispose();
-
                             return true;
                         }
                     }
                 }
                 catch (System.Exception ex)
                 {
+                    // Re-throw or log the error carefully
                     ed.WriteMessage($"\n*** ERROR Creating 3D Extrusion ({extrusion3dAlongPolylineData.Id}): {ex.Message} ***");
                     return false;
                 }
             }
 
-        public static bool CreateFacetedBrepElement(
+            public static bool CreateFacetedBrepElement(
             DetailedExtrusionFacetedBrepData facetedBrepData,
             BlockTableRecord btr,
             Transaction tr,
