@@ -133,10 +133,53 @@ namespace Podium_AutoCAD.Json
             public DynamicFacetsUnit dynamicFacets { get; set; }
         }
 
+        public class JsonRelationship
+        {
+            public string id { get; set; }
+            public string hash { get; set; }
+            public string type { get; set; }
+            public string nature { get; set; }
+            public string sourceId { get; set; }
+            public string targetId { get; set; }
+            public DynamicFacetsRelationship dynamicFacets { get; set; }
+        }
+
+        public class ThreeDCoordinate
+        {
+            public double x { get; set; }
+            public double y { get; set; }
+            public double z { get; set; }
+        }
+        public class PlacementValue
+        {
+            public ThreeDCoordinate xAxis { get; set; }
+            public ThreeDCoordinate yAxis { get; set; }
+            public ThreeDCoordinate zAxis { get; set; }
+            public ThreeDCoordinate origin { get; set; }
+        }
+        public class Placement
+        {
+            public PlacementValue value { get; set; }
+        }
+
+        public class DynamicFacetsRelationship
+        {
+            public Placement placement { get; set; }
+        }
+
         public class ElementContainer
         {
+            [JsonProperty(Order = 1)]
             public List<object> errors { get; set; } = new List<object>();
+            
+            [JsonProperty(Order = 2)]
             public List<JsonElementBase> elements { get; set; }
+
+            [JsonProperty(Order = 3)]
+            public bool isCustom { get; set; } = true;
+
+            [JsonProperty(Order = 4)]
+            public List<JsonRelationship> relationships { get; set; }
         }
     }
 }

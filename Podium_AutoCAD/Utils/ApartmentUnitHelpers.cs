@@ -2,6 +2,7 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Internal.Calculator;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Data;
@@ -209,6 +210,16 @@ namespace Podium_AutoCAD.Utils
             return psr.Value.GetObjectIds().ToList();
         }
 
+        private static Point2d SnapOrthogonal(Point2d p)
+        {
+            const double tol = 1e-9;
+
+            double x = Math.Abs(p.X) < tol ? 0 : p.X;
+            double y = Math.Abs(p.Y) < tol ? 0 : p.Y;
+
+            return new Point2d(x, y);
+        }
+
         private static (List<Point2d> reorderedResult, List<Point2d> transformedResult) GetSortedAndTransformedPolylineCoords(Polyline poly)
         {
             if (poly == null || poly.NumberOfVertices < 3 || !poly.Closed)
@@ -267,7 +278,13 @@ namespace Podium_AutoCAD.Utils
             Matrix2d mat = Matrix2d.Displacement(offset);
 
             for (int i = 0; i < reorderedAndTransformed.Count; i++)
-                reorderedAndTransformed[i] = reorderedAndTransformed[i].TransformBy(mat);
+            {
+                var p = reorderedAndTransformed[i].TransformBy(mat);
+
+                p = SnapOrthogonal(p);
+
+                reorderedAndTransformed[i] = p;
+            }
 
             if (!reorderedAndTransformed[0].IsEqualTo(reorderedAndTransformed.Last(), new Tolerance(1e-9, 1e-9)))
                 reorderedAndTransformed.Add(reorderedAndTransformed[0]);
@@ -416,6 +433,13 @@ namespace Podium_AutoCAD.Utils
             return ("Unknown A", "Unknown B");
         }
 
+        public static class GlobalAxes
+        {
+            public static readonly ThreeDCoordinate XAxisVector = new ThreeDCoordinate { x = 1, y = 0, z = 0 };
+            public static readonly ThreeDCoordinate YAxisVector = new ThreeDCoordinate { x = 0, y = 1, z = 0 };
+            public static readonly ThreeDCoordinate ZAxisVector = new ThreeDCoordinate { x = 0, y = 0, z = 1 };
+        }
+
         private static void ExportUnitDataToJson(List<UnitPolylineData> unitDataList, string unitName, double unitDepth)
         {
             var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
@@ -428,13 +452,34 @@ namespace Podium_AutoCAD.Utils
                 return;
             }
 
+            var parentElement = unitDataList.FirstOrDefault(u => 
+                    u.Type.Equals("unit", StringComparison.OrdinalIgnoreCase)
+                );
+            string parentId = null;
+            if (parentElement != null)
+            {
+                parentId = parentElement.UnitGuid;
+            }
+            else
+            {
+                ed.WriteMessage("\nError: Unit Edge polyline is missing.");
+                return;
+            }
+
             List<JsonElementBase> jsonElements = new List<JsonElementBase>();
+            List<JsonRelationship> jsonRelationships = new List<JsonRelationship>();
 
             foreach (var unit in unitDataList)
             {
                 List<Coordinate> outerLoopCoords = unit.TransformedCoordinates
                         .Select(p => new Coordinate { x = p.X, y = p.Y })
                         .ToList();
+
+                double opacity = 0.5;
+                if (unit.Type != "Room")
+                {
+                    opacity = 0.0;
+                }
 
                 var primaryGeometry = new PrimaryGeometry
                 {
@@ -446,7 +491,7 @@ namespace Podium_AutoCAD.Utils
                         value = new StyleValue
                         {
                             color = new List<double> { 0.611764705882353, 0.6392156862745098, 0.6862745098039216 },
-                            opacity = 1
+                            opacity = opacity
                         }
                     },
                     value = new Value
@@ -483,6 +528,36 @@ namespace Podium_AutoCAD.Utils
                         }
                     };
                     jsonElements.Add(roomElement);
+
+                    JsonRelationship relationshipElement = new JsonRelationship
+                    {
+                        id = Guid.NewGuid().ToString("D"),
+                        type = "isDecomposedBy",
+                        nature = "relationship",
+                        sourceId = parentId,
+                        targetId = unit.UnitGuid,
+
+                        dynamicFacets = new DynamicFacetsRelationship
+                        {
+                            placement = new Placement
+                            {
+                                value = new PlacementValue
+                                {
+                                    xAxis = GlobalAxes.XAxisVector,
+                                    yAxis = GlobalAxes.YAxisVector,
+                                    zAxis = GlobalAxes.ZAxisVector,
+
+                                    origin = new ThreeDCoordinate
+                                    {
+                                        x = unit.PlacementX,
+                                        y = unit.PlacementY,
+                                        z = 0
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    jsonRelationships.Add(relationshipElement);
                 }
                 else if (unit.Type == "unit")
                 {
@@ -543,7 +618,8 @@ namespace Podium_AutoCAD.Utils
             var rootContainer = new ElementContainer
             {
                 errors = new List<object>(),
-                elements = jsonElements
+                elements = jsonElements,
+                relationships = jsonRelationships
             };
 
             try
