@@ -1,4 +1,5 @@
 ﻿using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
@@ -281,6 +282,18 @@ namespace Podium_AutoCAD.Commands
 
                 tr.Commit();
             }
+        }
+
+        [CommandMethod("PODIUM_CREATE_UNIT_LAYERS")]
+        public static void CreateUnitLayers()
+        {
+            ApartmentUnitHelpers.CreateUnitLayers();
+        }
+
+        [CommandMethod("PODIUM_CREATE_UNIT_JSON")]
+        public static void CreateUnitJson()
+        {
+            List<UnitPolylineData> allUnitCoordinates = ApartmentUnitHelpers.RunRoomProcessingCommand();
         }
 
         public class AcadWin32Window(nint handle) : IWin32Window

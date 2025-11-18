@@ -126,6 +126,24 @@ namespace Podium_AutoCAD.UI
                 "read_metrics_64x64.png"
             );
             panelSource.Items.Add(readParametersButton);
+
+            panelSource.Items.Add(new RibbonSeparator());
+
+            RibbonButton createUnitLayersButton = CreateRibbonButton(
+                "Create\nUnit Layers",
+                "PODIUM_CREATE_UNIT_LAYERS",
+                CommandMethods.CreateUnitLayers,
+                "layers_64x64.png"
+            );
+            panelSource.Items.Add(createUnitLayersButton);
+
+            RibbonButton createUnitJsonButton = CreateRibbonButton(
+                "Create\nUnit JSON",
+                "PODIUM_CREATE_UNIT_JSON",
+                CommandMethods.CreateUnitJson,
+                "create_64x64.png"
+            );
+            panelSource.Items.Add(createUnitJsonButton);
         }
 
         private static RibbonButton CreateRibbonButton(

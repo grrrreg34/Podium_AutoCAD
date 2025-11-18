@@ -1,8 +1,6 @@
 ﻿using Autodesk.AutoCAD.Geometry;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Data;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Podium_AutoCAD.Utils
 {
