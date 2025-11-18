@@ -31,6 +31,7 @@ namespace Podium_AutoCAD.Utils
             {
                 string[] spaceTypes = new string[] {
                     "UNIT EDGE",
+                    "Wall",
                     "Balcony",
                     "Living Room",
                     "Kitchen",
@@ -40,7 +41,7 @@ namespace Podium_AutoCAD.Utils
                     "Void Area",
                     "Study Room",
                 };
-                short[] colorIndices = new short[] { 4, 2, 3, 5, 6, 7, 8, 9, 10 };
+                short[] colorIndices = new short[] { 4, 1, 2, 3, 5, 6, 7, 8, 9, 10 };
 
                 if (spaceTypes.Length != colorIndices.Length)
                 {
@@ -112,6 +113,11 @@ namespace Podium_AutoCAD.Utils
                         {
                             type = "unit";
                             typeName = unitName;
+                        }
+                        else if (name == "Wall")
+                        {
+                            type = "wall";
+                            typeName = "Intertenancy wall";
                         }
 
                         if (transformedResult != null)
@@ -476,9 +482,13 @@ namespace Podium_AutoCAD.Utils
                         .ToList();
 
                 double opacity = 0.5;
-                if (unit.Type != "Room")
+                if (unit.Type == "unit")
                 {
                     opacity = 0.0;
+                }
+                else if (unit.Type == "wall")
+                {
+                    opacity = 1.0;
                 }
 
                 var primaryGeometry = new PrimaryGeometry
@@ -507,7 +517,7 @@ namespace Podium_AutoCAD.Utils
 
                 var geometryDict = new Dictionary<string, PrimaryGeometry> { { "primary", primaryGeometry } };
 
-                if (unit.Type == "Room")
+                if (unit.Type == "Room" || unit.Type == "wall")
                 {
                     (string valueA, string valueB) = GetValuesByName(unit.Name);
 
