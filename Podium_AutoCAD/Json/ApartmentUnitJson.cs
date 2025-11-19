@@ -95,6 +95,7 @@ namespace Podium_AutoCAD.Json
             public string name { get; set; }
             public string uniclassCode { get; set; }
             public string componentType { get; set; }
+            public string metricRefCode { get; set; }
         }
         public class DynamicFacetsUnit
         {

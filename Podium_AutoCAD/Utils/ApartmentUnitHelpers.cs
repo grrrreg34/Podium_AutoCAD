@@ -114,6 +114,11 @@ namespace Podium_AutoCAD.Utils
                             type = "unit";
                             typeName = unitName;
                         }
+                        else if (name == "Balcony" || name == "Void Area")
+                        {
+                            type = "Zone";
+                            typeName = name;
+                        }
                         else if (name == "Wall")
                         {
                             type = "wall";
@@ -429,7 +434,7 @@ namespace Podium_AutoCAD.Utils
             { "Study Room", ("SL_45_10_08", "-") },
         };
 
-        public static (string ValueA, string ValueB) GetValuesByName(string roomName)
+        private static (string ValueA, string ValueB) GetValuesByName(string roomName)
         {
             if (NameToMultiValueMap.TryGetValue(roomName.Trim(), out (string ValueA, string ValueB) result))
             {
@@ -439,11 +444,57 @@ namespace Podium_AutoCAD.Utils
             return ("Unknown A", "Unknown B");
         }
 
-        public static class GlobalAxes
+        private static class GlobalAxes
         {
             public static readonly ThreeDCoordinate XAxisVector = new ThreeDCoordinate { x = 1, y = 0, z = 0 };
             public static readonly ThreeDCoordinate YAxisVector = new ThreeDCoordinate { x = 0, y = 1, z = 0 };
             public static readonly ThreeDCoordinate ZAxisVector = new ThreeDCoordinate { x = 0, y = 0, z = 1 };
+        }
+
+        private static DynamicFacetsUnit CalculateUnitMetrics(List<UnitPolylineData> allUnitData)
+        {
+            var metrics = new DynamicFacetsUnit
+            {
+                type = "",
+                mirror = false,
+                location = null,
+                uniClassCode = "SL_45_10_UNIT",
+                metricRefCode = "SL_45_10_UNIT",
+
+                bedroomArea = 0.0,
+                bathroomArea = 0.0,
+                livingroomArea = 0.0,
+                bedroomCount = 0,
+                bathroomCount = 0,
+                livingroomCount = 0,
+            };
+
+            var rooms = allUnitData.Where(u => u.Type.Equals("Room", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var room in rooms)
+            {
+                string roomName = room.Name.Trim();
+
+                if (roomName.Equals("Bedroom", StringComparison.OrdinalIgnoreCase))
+                {
+                    metrics.bedroomCount++;
+                    metrics.bedroomArea += room.Area;
+                }
+                else if (roomName.Equals("Bathroom", StringComparison.OrdinalIgnoreCase))
+                {
+                    metrics.bathroomCount++;
+                    metrics.bathroomArea += room.Area;
+                }
+                else if (roomName.Equals("Living Room", StringComparison.OrdinalIgnoreCase))
+                {
+                    metrics.livingroomCount++;
+                    metrics.livingroomArea += room.Area;
+                }
+            }
+
+            metrics.type = $"{metrics.bedroomCount}R";
+
+            return metrics;
         }
 
         private static void ExportUnitDataToJson(List<UnitPolylineData> unitDataList, string unitName, double unitDepth)
@@ -471,6 +522,8 @@ namespace Podium_AutoCAD.Utils
                 ed.WriteMessage("\nError: Unit Edge polyline is missing.");
                 return;
             }
+
+            DynamicFacetsUnit unitMetrics = CalculateUnitMetrics(unitDataList);
 
             List<JsonElementBase> jsonElements = new List<JsonElementBase>();
             List<JsonRelationship> jsonRelationships = new List<JsonRelationship>();
@@ -517,7 +570,7 @@ namespace Podium_AutoCAD.Utils
 
                 var geometryDict = new Dictionary<string, PrimaryGeometry> { { "primary", primaryGeometry } };
 
-                if (unit.Type == "Room" || unit.Type == "wall")
+                if (unit.Type == "Room" || unit.Type == "Zone" || unit.Type == "wall")
                 {
                     (string valueA, string valueB) = GetValuesByName(unit.Name);
 
@@ -534,7 +587,8 @@ namespace Podium_AutoCAD.Utils
                         {
                             name = unit.Name,
                             uniclassCode = valueA,
-                            componentType = valueB
+                            componentType = valueB,
+                            metricRefCode = valueA
                         }
                     };
                     jsonElements.Add(roomElement);
@@ -571,6 +625,41 @@ namespace Podium_AutoCAD.Utils
                 }
                 else if (unit.Type == "unit")
                 {
+                    var dimensions = new unitDimensions
+                    {
+                        width = new widthValue
+                        {
+                            unit = "METER",
+                            value = Math.Round(unit.TransformedCoordinates.Max(p => p.X), 4)
+                        },
+                        height = new heightValue
+                        {
+                            unit = "METER",
+                            value = 2.8
+                        },
+                        length = new lengthValue
+                        {
+                            unit = "METER",
+                            value = Math.Round(unit.TransformedCoordinates.Max(p => p.Y), 4)
+                        }
+                    };
+
+                    DynamicFacetsUnit finalFacets = new DynamicFacetsUnit
+                    {
+                        type = unitMetrics.type,
+                        mirror = unitMetrics.mirror,
+                        location = unitMetrics.location,
+                        bedroomArea = unitMetrics.bedroomArea,
+                        bathroomArea = unitMetrics.bathroomArea,
+                        livingroomArea = unitMetrics.livingroomArea,
+                        bedroomCount = unitMetrics.bedroomCount,
+                        bathroomCount = unitMetrics.bathroomCount,
+                        livingroomCount = unitMetrics.livingroomCount,
+                        uniClassCode = unitMetrics.uniClassCode,
+                        metricRefCode = unitMetrics.metricRefCode,
+                        unitDimensions = dimensions
+                    };
+
                     JsonElementUnit unitElement = new JsonElementUnit
                     {
                         id = unit.UnitGuid,
@@ -587,39 +676,8 @@ namespace Podium_AutoCAD.Utils
                             templateVersion = "1.0.0"
                         },
 
-                        dynamicFacets = new DynamicFacetsUnit
-                        {
-                            type = "",
-                            mirror = false,
-                            location = null,
-                            bedroomArea = 0,
-                            bathroomArea = 0,
-                            livingroomArea = 0,
-                            bedroomCount = 0,
-                            bathroomCount = 0,
-                            livingroomCount = 0,
-                            uniClassCode = "SL_45_10_UNIT",
-                            metricRefCode = "SL_45_10_UNIT",
-
-                            unitDimensions = new unitDimensions
-                            {
-                                width = new widthValue
-                                {
-                                    unit = "METER",
-                                    value = Math.Round(unit.TransformedCoordinates.Max(p => p.X), 4)
-                                },
-                                height = new heightValue
-                                {
-                                    unit = "METER",
-                                    value = 2.8
-                                },
-                                length = new lengthValue
-                                {
-                                    unit = "METER",
-                                    value = Math.Round(unit.TransformedCoordinates.Max(p => p.Y), 4)
-                                }
-                            }
-                        }
+                        // new
+                        dynamicFacets = finalFacets
                     };
                     jsonElements.Add(unitElement);
                 }
