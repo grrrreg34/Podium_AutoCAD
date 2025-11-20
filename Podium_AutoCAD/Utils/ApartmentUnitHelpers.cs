@@ -236,11 +236,11 @@ namespace Podium_AutoCAD.Utils
             if (poly == null || poly.NumberOfVertices < 3 || !poly.Closed)
                 return (null, null);
 
-            if (!IsOrthogonalPolyline(poly))
-            {
-                AcApp.ShowAlertDialog("Polylines must have only 90° corners and needs to be aligned to global X and global Y.");
-                return (null, null);
-            }
+            //if (!IsOrthogonalPolyline(poly))
+            //{
+            //    AcApp.ShowAlertDialog("Polylines must have only 90° corners and needs to be aligned to global X and global Y.");
+            //    return (null, null);
+            //}
 
             List<Point2d> pts = new List<Point2d>();
             for (int i = 0; i < poly.NumberOfVertices; i++)
