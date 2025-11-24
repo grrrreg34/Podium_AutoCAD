@@ -11,11 +11,13 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <None Remove="Config\config.json" />
       <None Remove="Resources\all_3d_64x64.png" />
       <None Remove="Resources\boundaries_64x64.png" />
       <None Remove="Resources\boundaries_new_64x64.png" />
       <None Remove="Resources\create_64x64.png" />
       <None Remove="Resources\layers_64x64.png" />
+      <None Remove="Resources\podium+name-200.png" />
       <None Remove="Resources\podium_logo_32x32.png" />
       <None Remove="Resources\podium_logo_64x64.png" />
       <None Remove="Resources\read_metrics_64x64.png" />
@@ -24,8 +26,13 @@
       <None Remove="Resources\structure_64x64.png" />
     </ItemGroup>
 
+    <ItemGroup>
+      <EmbeddedResource Include="Config\config.json" />
+    </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="RestSharp" Version="108.0.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -67,6 +74,7 @@
     <Resource Include="Resources\layers_64x64.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
+    <Resource Include="Resources\podium+name-200.png" />
     <Resource Include="Resources\podium_logo_32x32.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>

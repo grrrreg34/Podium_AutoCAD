@@ -1,0 +1,17 @@
+{
+  "userEmail": "",
+  "userPassword": "",
+  "tenantId": "",
+  "gipSecret": "AIzaSyDPt4Wg7YEpIHpTp8Reg1AShwTlxU7q1Ok",
+  "qaSecret": "AIzaSyDPt4Wg7YEpIHpTp8Reg1AShwTlxU7q1Ok",
+  "prodSecret": "AIzaSyDPt4Wg7YEpIHpTp8Reg1AShwTlxU7q1Ok",
+  "podiumUrl": "",
+  "tenants": {
+    "Podium-QA": "podium-jbly9",
+    "Podium-Prod": "podium-jbly9"
+  },
+  "tenantUrls": {
+    "https://podium.app-dev.podium.io": "podium-jbly9",
+    "https://podium.app.podium.io": "podium-jbly9"
+  }
+}

@@ -4,6 +4,8 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
+using Autodesk.AutoCAD.Windows;
+using System.Windows;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Constants;
@@ -12,7 +14,9 @@ using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Json;
 using Podium_AutoCAD.UI;
 using Podium_AutoCAD.Utils;
+using Podium_AutoCAD.Views;
 using System;
+using System.Windows.Interop;
 using static Autodesk.AutoCAD.DatabaseServices.OpenMode;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using OpenMode = Autodesk.AutoCAD.DatabaseServices.OpenMode;
@@ -79,16 +83,52 @@ namespace Podium_AutoCAD.Commands
             PodiumPalette.Instance.Visible = false;
         }
 
+        [CommandMethod("PODIUM_WPF")]
+        public static void LaunchWPFWindowCommand()
+        {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            try
+            {
+                IntPtr acadHandle = AcApp.MainWindow.Handle;
+                LoginView loginUserControl = new LoginView();
+
+                System.Windows.Window wrapperWindow = new System.Windows.Window
+                {
+                    Title = "Podium Login",
+                    Content = loginUserControl, // ⭐️ Set the UserControl as the content ⭐️
+                    SizeToContent = SizeToContent.WidthAndHeight, // Adjust size to fit content
+                    ResizeMode = ResizeMode.NoResize,
+                    WindowStartupLocation = WindowStartupLocation.CenterScreen
+                };
+
+                // 4. Set the Owner handle to the temporary wrapper window
+                WindowInteropHelper helper = new WindowInteropHelper(wrapperWindow);
+                helper.Owner = acadHandle;
+
+                // 5. Show the wrapper window modally
+                wrapperWindow.ShowDialog();
+            }
+            catch (System.Exception ex)
+            {
+                ed.WriteMessage($"\nError launching WPF window: {ex.Message}");
+            }
+        }
+
         [CommandMethod("PODIUM_SETFILEPATH")]
         public static void SetJsonFilePath()
         {
-            OpenFileDialog openDialog = new ()
+            System.Windows.Forms.OpenFileDialog openDialog = new ()
             {
                 Filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*"
             };
 
             var ed = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument.Editor;
-            IWin32Window acadOwner = new AcadWin32Window(Autodesk.AutoCAD.ApplicationServices.Core.Application.MainWindow.Handle);
+            System.Windows.Forms.IWin32Window acadOwner =
+                (System.Windows.Forms.IWin32Window)new AcadWin32Window(
+                    Autodesk.AutoCAD.ApplicationServices.Core.Application.MainWindow.Handle
+                );
 
             if (openDialog.ShowDialog(acadOwner) == DialogResult.OK)
             {
@@ -296,7 +336,7 @@ namespace Podium_AutoCAD.Commands
             List<UnitPolylineData> allUnitCoordinates = ApartmentUnitHelpers.RunRoomProcessingCommand();
         }
 
-        public class AcadWin32Window(nint handle) : IWin32Window
+        public class AcadWin32Window(nint handle) : System.Windows.Forms.IWin32Window
         {
             public nint Handle
             {
