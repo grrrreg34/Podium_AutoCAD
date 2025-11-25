@@ -4,17 +4,9 @@ using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
 using Podium_AutoCAD.Filters;
-using Podium_AutoCAD.Models.CubsModel.CubsObject;
 using Podium_AutoCAD.Services;
 using Podium_AutoCAD.Utils;
-using Podium_AutoCAD.Utils;
-using Podium_AutoCAD.Views;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Input;
 
 namespace Podium_AutoCAD.ViewModels
@@ -80,34 +72,59 @@ namespace Podium_AutoCAD.ViewModels
             _mainVm.SwitchView(ViewType.Project);
         }
 
-        private void NavSettingsView(object parameter)
+        public class ElementIdentifier
         {
+            [JsonProperty("type")]
+            public string Type { get; set; }
 
+            [JsonProperty("proxy")]
+            public ProxyContainer Proxy { get; set; }
         }
-        private void NavLogView(object parameter = null)
+
+        public class ProxyContainer
         {
-
+            [JsonProperty("proxyInfo")]
+            public List<ProxyInfoItem> ProxyInfo { get; set; }
         }
+
+        public class ProxyInfoItem
+        {
+            [JsonProperty("modelId")]
+            public string ModelId { get; set; }
+        }
+
         private void LoadModel(object parameter)
         {
-            JObject? data = null;
-            data = _modelService.GetModel(SelectedScenario.ModelId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
-            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, data);
-            //var cubsSiteModel = _modelService.GetModel(SelectedScenario.ModelId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
+            JObject? siteModelData = null;
+            siteModelData = _modelService.GetModel(SelectedScenario.ModelId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
 
-            //CubsObject buildingObj;
-            //if (cubsSiteModel.IsBuildingModel(out buildingObj) && buildingObj.Proxy.ProxyInfo.Count > 0)
-            //{
-            //    var proxyBuildingId = buildingObj.Proxy.ProxyInfo.First().ModelId;
-            //    var cubsBuildingModel = _modelService.GetModel(proxyBuildingId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
-            //    //_mainVm.LoadCubsToRevit(cubsBuildingModel);
-            //}
-            //else
-            //{
-            //    //_mainVm.LoadCubsToRevit(cubsSiteModel);
-            //}
+            if (siteModelData == null)
+            {
+                return;
+            }
+            JArray elementsArray = (JArray)siteModelData["elements"];
+
+            List<ElementIdentifier>? identifiers = elementsArray.ToObject<List<ElementIdentifier>>();
+
+            string? proxyBuildingId = identifiers
+                .FirstOrDefault(e => e.Type?.Equals("building", StringComparison.OrdinalIgnoreCase) == true)?
+                .Proxy?
+                .ProxyInfo?
+                .FirstOrDefault()?
+                .ModelId;
+
+            if (!string.IsNullOrEmpty(proxyBuildingId))
+            {
+                JObject? buildingModelData = null;
+                buildingModelData = _modelService.GetModel(proxyBuildingId, _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
+                GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, buildingModelData);
+            }
+            else
+            {
+                GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, siteModelData);
+            }
+
             _mainVm.CloseWindow();
-            NavLogView();
         }
 
         private void LoadFamilyModel(object parameter)
