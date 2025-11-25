@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Podium_AutoCAD.Config;
+﻿using Newtonsoft.Json;
 using Podium_AutoCAD.Dtos;
 using Podium_AutoCAD.ViewModels;
 using RestSharp;

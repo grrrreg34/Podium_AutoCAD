@@ -1,11 +1,7 @@
-﻿using Microsoft.VisualBasic.Logging;
-using Newtonsoft.Json;
+﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
-using Podium_AutoCAD.ViewModels;
 using RestSharp;
-using System.IO;
 using System.Net.Http;
 
 namespace Podium_AutoCAD.Services
@@ -27,8 +23,6 @@ namespace Podium_AutoCAD.Services
 
                 if (response.IsSuccessful)
                 {
-                    //ModelDto? data = JsonConvert.DeserializeObject<ModelDto>(response.Content);
-                    //return data.Data;
                     ModelDto? data = JsonConvert.DeserializeObject<ModelDto>(response.Content);
 
                     if (data?.Data != null)

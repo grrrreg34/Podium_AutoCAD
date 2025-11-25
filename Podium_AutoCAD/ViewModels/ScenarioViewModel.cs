@@ -126,10 +126,5 @@ namespace Podium_AutoCAD.ViewModels
 
             _mainVm.CloseWindow();
         }
-
-        private void LoadFamilyModel(object parameter)
-        {
-
-        }
     }
 }

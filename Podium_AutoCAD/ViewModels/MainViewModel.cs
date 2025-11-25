@@ -1,8 +1,6 @@
 ﻿using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
 using Podium_AutoCAD.Views;
-using System.Windows.Controls;
-using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 
 namespace Podium_AutoCAD.ViewModels

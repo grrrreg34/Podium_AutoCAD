@@ -4,7 +4,6 @@ using Podium_AutoCAD.Services;
 using Podium_AutoCAD.Utils;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.StartPanel;
 
 namespace Podium_AutoCAD.ViewModels
 {
@@ -25,7 +24,6 @@ namespace Podium_AutoCAD.ViewModels
             }
         }
         public ICommand OpenProjectCommand { get; }
-        public ICommand NavSettingsViewCommand { get; }
 
         public ProjectViewModel(MainViewModel vm)
         {
@@ -39,8 +37,6 @@ namespace Podium_AutoCAD.ViewModels
             _projService = new ProjectService(_mainVm);
 
             OpenProjectCommand = new RelayCommand(OpenProject);
-
-            //NavSettingsViewCommand = new RelayCommand(NavSettingsView);
         }
 
         public void Init(AuthDto auth, IAppConfig appConfig)
@@ -54,9 +50,5 @@ namespace Podium_AutoCAD.ViewModels
             _mainVm.NavProjectToScenario(SelectedProject);
         }
 
-        //private void NavSettingsView(object parameter)
-        //{
-        //    _mainVm.SwitchView(ViewType.Settings);
-        //}
     }
 }
