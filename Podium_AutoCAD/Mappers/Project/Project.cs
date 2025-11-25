@@ -48,8 +48,8 @@ namespace Podium_AutoCAD.Dtos
         [JsonProperty("unitSystem")]
         public long UnitSystem { get; set; }
 
-        [JsonProperty("currencyCode")]
-        public long CurrencyCode { get; set; }
+        //[JsonProperty("currencyCode")]
+        //public long CurrencyCode { get; set; }
 
         [JsonProperty("description")]
         public string Description { get; set; }

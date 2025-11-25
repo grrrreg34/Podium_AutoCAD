@@ -1,0 +1,88 @@
+﻿<UserControl x:Class="Podium_AutoCAD.Views.ScenarioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             mc:Ignorable="d"
+             Height="650" Width="400">
+    <UserControl.Resources>
+        <Style x:Key="RoundedButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#007ACC"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Width" Value="100"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#005999"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="Gray"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="0.15*"/>
+            <RowDefinition Height="0.8*"/>
+            <RowDefinition Height="0.15*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition/>
+            <ColumnDefinition Width="0*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Row="0" Margin="10,5,10,5" Orientation="Vertical" >
+            <TextBlock Margin="0,20,0,5" FontWeight="Bold" FontSize="21" Text="{Binding SelectedProject.Name}"></TextBlock>
+            <TextBlock Margin="0,5" FontSize="12">Select a scenario and import mode.</TextBlock>
+        </StackPanel>
+
+        <ListView 
+            Grid.Column="0"
+            Grid.Row="1"
+            Margin="10,5,10,5"
+            Background="Transparent" BorderThickness="0"
+            ScrollViewer.CanContentScroll="True"
+            ItemsSource="{Binding Scenarios}"
+            SelectedItem="{Binding SelectedScenario, Mode=TwoWay}" 
+            SelectionMode="Single">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="Margin" Value="4"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="FontSize" Value="12"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.View>
+                <GridView>
+                    <!--<GridViewColumn Header="ID" DisplayMemberBinding="{Binding Id}" Width="50"/>-->
+                    <GridViewColumn Header="Name" DisplayMemberBinding="{Binding Name}" Width="200"/>
+                    <GridViewColumn Header="Last Modified" DisplayMemberBinding="{Binding Updated}" Width="160"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+        <StackPanel Grid.Row="2" Margin="62,5,0,5" Orientation="Horizontal" HorizontalAlignment="Left" Width="290">
+            <!--<Button Style="{StaticResource RoundedButtonStyle}"
+                Content="Settings" Command="{Binding NavSettingsViewCommand}" 
+                Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>-->
+            <Button Style="{StaticResource RoundedButtonStyle}" 
+            Content="Return" Command="{Binding NavProjectViewCommand}"
+            Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
+
+            <Button Style="{StaticResource RoundedButtonStyle}" 
+                Content="Generate 3D Solids" Command="{Binding LoadModelCommand}" IsEnabled="{Binding IsScenarioSelected}"
+                Width="150" Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
+        </StackPanel>
+
+    </Grid>
+</UserControl>

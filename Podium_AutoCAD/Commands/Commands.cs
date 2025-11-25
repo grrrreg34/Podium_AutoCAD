@@ -5,7 +5,6 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
-using System.Windows;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Constants;
@@ -14,8 +13,10 @@ using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Json;
 using Podium_AutoCAD.UI;
 using Podium_AutoCAD.Utils;
+using Podium_AutoCAD.ViewModels;
 using Podium_AutoCAD.Views;
 using System;
+using System.Windows;
 using System.Windows.Interop;
 using static Autodesk.AutoCAD.DatabaseServices.OpenMode;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -71,20 +72,8 @@ namespace Podium_AutoCAD.Commands
 
         public void Terminate() { }
 
-        [CommandMethod("PODIUM_SHOWPANEL", CommandFlags.Modal)]
-        public static void ShowPodiumPanelCommand()
-        {
-            PodiumPalette.Instance.Visible = true;
-        }
-
-        [CommandMethod("PODIUM_HIDEPANEL", CommandFlags.Modal)]
-        public static void HidePodiumPanelCommand()
-        {
-            PodiumPalette.Instance.Visible = false;
-        }
-
-        [CommandMethod("PODIUM_WPF")]
-        public static void LaunchWPFWindowCommand()
+        [CommandMethod("PODIUM_LOGIN")]
+        public static void LaunchLoginWindow()
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;
             Editor ed = doc.Editor;
@@ -92,23 +81,10 @@ namespace Podium_AutoCAD.Commands
             try
             {
                 IntPtr acadHandle = AcApp.MainWindow.Handle;
-                LoginView loginUserControl = new LoginView();
-
-                System.Windows.Window wrapperWindow = new System.Windows.Window
-                {
-                    Title = "Podium Login",
-                    Content = loginUserControl, // ⭐️ Set the UserControl as the content ⭐️
-                    SizeToContent = SizeToContent.WidthAndHeight, // Adjust size to fit content
-                    ResizeMode = ResizeMode.NoResize,
-                    WindowStartupLocation = WindowStartupLocation.CenterScreen
-                };
-
-                // 4. Set the Owner handle to the temporary wrapper window
-                WindowInteropHelper helper = new WindowInteropHelper(wrapperWindow);
-                helper.Owner = acadHandle;
-
-                // 5. Show the wrapper window modally
-                wrapperWindow.ShowDialog();
+                var mainVm = new MainViewModel(ed);
+                MainView loginUserControl = new MainView(mainVm);
+                var view = new MainView(mainVm);
+                view.ShowDialog();
             }
             catch (System.Exception ex)
             {

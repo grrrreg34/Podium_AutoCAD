@@ -20,21 +20,17 @@ namespace Podium_AutoCAD.Config
         [JsonProperty("tenantId")]
         public string TenantId { get; set; }
 
-        [JsonProperty("gipSecret")]
-        public string GIPSecret { get; set; }
-        [JsonProperty("prodSecret")]
-        public string ProdSecret { get; set; }
-        [JsonProperty("qaSecret")]
-        public string QaSecret { get; set; }
-
         [JsonProperty("podiumUrl")]
         public string PodiumUrl { get; set; }
 
         [JsonProperty("tenants")]
         public Dictionary<string, string> Tenants { get; set; }
-
         [JsonProperty("tenantUrls")]
         public Dictionary<string, string> TenantUrls { get; set; }
+        [JsonProperty("secrets")]
+        public Dictionary<string, string> Secrets { get; set; }
+        public string GIPSecret { get; set; }
+
 
         public static AppConfig LoadConfig()
         {

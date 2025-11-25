@@ -11,11 +11,11 @@ namespace Podium_AutoCAD.Config
         public string UserEmail { get; set; }
         public string UserPassword { get; set; }
         public string TenantId { get; set; }
-        public string GIPSecret { get; set; }
-        public string ProdSecret { get; set; }
-        public string QaSecret { get; set; }
         public string PodiumUrl { get; set; }
         public Dictionary<string, string> Tenants { get; set; }
         public Dictionary<string, string> TenantUrls { get; set; }
+        public Dictionary<string, string> Secrets { get; set; }
+        public string GIPSecret { get; set; }
+
     }
 }

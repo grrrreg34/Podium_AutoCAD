@@ -1,19 +1,9 @@
-﻿using Autodesk.AutoCAD.ApplicationServices;
-using Podium_AutoCAD.Config;
-using Podium_AutoCAD.Dtos;
+﻿using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Services.Auth;
 using Podium_AutoCAD.Utils;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Security.Policy;
-using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Input;
 using static Podium_AutoCAD.Tenants;
@@ -113,7 +103,7 @@ namespace Podium_AutoCAD.ViewModels
             }
         }
 
-        private void LoginExecute(object parameter)
+        public void LoginExecute(object parameter)
         {
             var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
             var db = doc.Database;
@@ -135,7 +125,20 @@ namespace Podium_AutoCAD.ViewModels
                 return;
             }
             string tenantId = Config.TenantUrls[matchingUrl];
-            string secret = matchingUrl.Contains(PODIUM_QA_URL) ? Config.QaSecret : Config.ProdSecret;
+            string secret = "";
+            if (matchingUrl.Contains(PODIUM_QA_URL))
+            {
+                secret = Config.Secrets["qa"];
+            }
+            else if (matchingUrl.Contains(PODIUM_DEV_URL))
+            {
+                secret = Config.Secrets["dev"];
+            }
+            else
+            {
+                secret = Config.Secrets["prod"];
+            }
+
             Config.TenantId = tenantId;
             Config.PodiumUrl = matchingUrl;
             Config.GIPSecret = secret;

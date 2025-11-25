@@ -11,13 +11,9 @@
         <Style x:Key="RoundedButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Background" Value="#007ACC"/>
-            <!--<Setter Prc:\users\gregor\source\repos\grrrreg34\podium_autocad\podium_autocad\views\loginview.xaml.cs
-c:\users\gregor\source\repos\grrrreg34\podium_autocad\podium_autocad\views\loginview.xaml
-operty="Height" Value="32"/>-->
+            <Setter Property="Height" Value="32"/>
             <Setter Property="Width" Value="100"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -33,6 +29,7 @@ operty="Height" Value="32"/>-->
                 </Trigger>
             </Style.Triggers>
         </Style>
+
     </UserControl.Resources>
     <Grid VerticalAlignment="Center" HorizontalAlignment="Center">
         <Border CornerRadius="10" Padding="24" BorderBrush="LightGray" BorderThickness="1">

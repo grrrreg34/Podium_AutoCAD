@@ -1,15 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Input;
-using Podium_AutoCAD.Config;
+﻿using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
 using Podium_AutoCAD.Services;
+using Podium_AutoCAD.Utils;
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement.StartPanel;
 
 namespace Podium_AutoCAD.ViewModels
 {
@@ -31,11 +26,20 @@ namespace Podium_AutoCAD.ViewModels
         }
         public ICommand OpenProjectCommand { get; }
         public ICommand NavSettingsViewCommand { get; }
+
         public ProjectViewModel(MainViewModel vm)
         {
             _mainVm = vm;
+
+            if (_mainVm.Auth != null)
+            {
+                _mainVm.InitialLogin(_mainVm.Auth);
+            }
+
             _projService = new ProjectService(_mainVm);
-            //OpenProjectCommand = new RelayCommand(OpenProject);
+
+            OpenProjectCommand = new RelayCommand(OpenProject);
+
             //NavSettingsViewCommand = new RelayCommand(NavSettingsView);
         }
 
@@ -45,10 +49,10 @@ namespace Podium_AutoCAD.ViewModels
             Projects = new ObservableCollection<Project>(orderedProjects);
         }
 
-        //private void OpenProject(object parameter)
-        //{
-        //    _mainVm.NavProjectToScenario(SelectedProject);
-        //}
+        private void OpenProject(object parameter)
+        {
+            _mainVm.NavProjectToScenario(SelectedProject);
+        }
 
         //private void NavSettingsView(object parameter)
         //{

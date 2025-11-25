@@ -2,14 +2,7 @@
 using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
 using RestSharp;
-using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.Linq;
 using System.Net.Http;
-using System.Text;
-using System.Text.Json.Serialization;
-using System.Threading.Tasks;
 
 namespace Podium_AutoCAD.Services.Auth
 {
@@ -28,7 +21,6 @@ namespace Podium_AutoCAD.Services.Auth
             request.AddParameter("password", password);
             request.AddParameter("tenantId", Configuration.TenantId);
             request.AddParameter("returnSecureToken", "true");
-
 
             try
             {

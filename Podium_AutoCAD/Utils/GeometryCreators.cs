@@ -19,6 +19,157 @@ namespace Podium_AutoCAD.Utils
 
     public static class GeometryCreators
     {
+        public static void ApiGenerateElementsCore(ElementFilter filter, GenerationMode mode, JObject data)
+        {
+            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
+            var db = doc.Database;
+            var ed = doc.Editor;
+
+            Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
+
+            List<IDrawableData> allDataToDraw = new() { };
+
+            try
+            {
+                if (data == null)
+                {
+                    return;
+                }
+
+                allDataToDraw = JsonDataExtractor.GetMappedData(data, filter).ToList();
+
+                if (allDataToDraw.Count == 0)
+                {
+                    ed.WriteMessage("\nNo drawable elements found in JSON file.");
+                    return;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                return;
+            }
+
+            ProgressMeter elementCreationProgress = new();
+            int totalItems = allDataToDraw.Count;
+            int processedCount = 0;
+
+            string entityType = mode == GenerationMode.Solid ? "Solids" : "Polylines";
+
+            elementCreationProgress.Start($"Creating AutoCAD {entityType}");
+            elementCreationProgress.SetLimit(totalItems);
+
+            try
+            {
+                using DocumentLock docLock = doc.LockDocument();
+                {
+                    PropertyHelpers.EnsureRegAppExists(db, ed);
+
+                    using (Transaction tr = db.TransactionManager.StartTransaction())
+                    {
+                        BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                        BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+
+                        foreach (IDrawableData item in allDataToDraw)
+                        {
+                            try
+                            {
+                                // deal with polyline3d data
+                                if (item is DetailedPolyline3dData polylineData)
+                                {
+                                    if (mode != GenerationMode.Solid)
+                                    {
+                                        DrawPolyline3dWithTransforms(polylineData, data, btr, tr, db);
+                                    }
+                                }
+
+                                // deal with extrusion data
+                                else if (item is DetailedExtrusionData extrusionData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (Create2dExtrusionElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                    }
+                                    else if (mode == GenerationMode.PolylineOnly)
+                                    {
+                                        if (extrusionData.OuterLoop == null || extrusionData.Id == null)
+                                        {
+                                            continue;
+                                        }
+                                        if (CreateBlockElement(extrusionData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                                // deal with extrusion3dAlongPolyline data
+                                else if (item is DetailedExtrusion3dAlongPolylineData extrusion3dAlongPolylineData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (Create3dExtrusionAlongPolylineElement(extrusion3dAlongPolylineData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                                // deal with facetedBrep data
+                                else if (item is DetailedExtrusionFacetedBrepData facetedBrepData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateFacetedBrepElement(facetedBrepData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                                // deal with arc2d data
+                                else if (item is DetailedArc2dData arc2dData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateArc2dElement(arc2dData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                                // deal with sweptDisc data
+                                else if (item is DetailedSweptDiscData sweptDiscData)
+                                {
+                                    if (mode == GenerationMode.Solid)
+                                    {
+                                        if (CreateSweptDiscElement(sweptDiscData, btr, tr, db)) { processedCount++; }
+                                    }
+                                }
+
+                            }
+                            catch (Autodesk.AutoCAD.Runtime.Exception aex) when ((int)aex.ErrorStatus == -5005)
+                            {
+                                ed.WriteMessage("\nOperation cancelled by user (ESC). Changes aborted.");
+                                tr.Abort();
+                                elementCreationProgress.Stop();
+                                return;
+                            }
+                            catch
+                            {
+                                continue;
+                            }
+                            finally
+                            {
+                                elementCreationProgress.MeterProgress();
+                            }
+                        }
+                        tr.Commit();
+                    }
+
+                    ed.WriteMessage($"\n--- AutoCAD Geometry Creation Finished ---");
+                    ed.WriteMessage($"\nSuccessfully created {processedCount} {entityType}.");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                //ed.WriteMessage($"\nFATAL ERROR during element creation: {ex.Message}\n{ex.StackTrace}");
+            }
+            finally
+            {
+                elementCreationProgress.Stop();
+            }
+        }
+
+
         public static void GenerateElementsCore(ElementFilter filter, GenerationMode mode)
         {
             var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;

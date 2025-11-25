@@ -7,7 +7,8 @@ namespace Podium_AutoCAD
 {
     public static class Tenants
     {
-        public const string PODIUM_QA_URL = "podium.app-dev.podium.io";
+        public const string PODIUM_DEV_URL = "podium.app-dev.podium.io";
+        public const string PODIUM_QA_URL = "podium.app-qa.podium.io";
         public const string PODIUM_QA = "Podium-QA";
         public const string PODIUM = "Podium-Prod";
         public const string LNT = "L&T";
@@ -54,7 +55,7 @@ namespace Podium_AutoCAD
         public const string GODREJ = "Godrej";
         public static Dictionary<string, string> TenantMap = new Dictionary<string, string>()
         {
-            { PODIUM_QA , "https://podium.app-dev.podium.io" },
+            { PODIUM_QA , "https://podium.app-qa.podium.io" },
             { PODIUM, "https://podium.app.podium.io" },
             { LNT, "https://larsentoubro.app.podium.io" },
             { JTC, "https://jtc-org.app.podium.io" },
