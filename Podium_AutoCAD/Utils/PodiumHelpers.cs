@@ -72,14 +72,6 @@ namespace Podium_AutoCAD.Utils
             Config.PodiumUrl = matchingUrl;
             Config.GIPSecret = secret;
         }
-        private class ElementIdentifier
-        {
-            [JsonProperty("type")]
-            public string Type { get; set; }
-
-            [JsonProperty("proxy")]
-            public ProxyContainer Proxy { get; set; }
-        }
 
         public static JObject GetDataFromModelId()
         {

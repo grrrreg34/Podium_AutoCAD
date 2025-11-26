@@ -15,6 +15,7 @@ using Podium_AutoCAD.UI;
 using Podium_AutoCAD.Utils;
 using Podium_AutoCAD.ViewModels;
 using Podium_AutoCAD.Views;
+using Podium_AutoCAD.Filters;
 using System;
 using System.Windows;
 using System.Windows.Interop;
@@ -345,6 +346,12 @@ namespace Podium_AutoCAD.Commands
         public static void CreateUnitJson()
         {
             List<UnitPolylineData> allUnitCoordinates = ApartmentUnitHelpers.RunRoomProcessingCommand();
+        }
+
+        [CommandMethod("PODIUM_GET_FACETS")]
+        public static void GetPodiumMetrics()
+        {
+            PullPropertyHelpers.GetSelectedElementIds();
         }
 
         public class AcadWin32Window(nint handle) : System.Windows.Forms.IWin32Window

@@ -58,7 +58,7 @@ namespace Podium_AutoCAD.UI
             RibbonRowPanel setupColumn = new RibbonRowPanel();
 
             RibbonButton podiumLoginButton = CreateRibbonButton(
-                "Podium\nLogin & Pull",
+                "Podium\nLogin & Set ID",
                 "PODIUM_LOGIN",
                 CommandMethods.LaunchLoginWindow,
                 "podium_logo_64x64.png"

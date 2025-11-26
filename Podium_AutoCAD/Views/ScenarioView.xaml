@@ -43,7 +43,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Row="0" Margin="10,5,10,5" Orientation="Vertical" >
             <TextBlock Margin="0,20,0,5" FontWeight="Bold" FontSize="21" Text="{Binding SelectedProject.Name}"></TextBlock>
-            <TextBlock Margin="0,5" FontSize="12">Select a scenario and import mode.</TextBlock>
+            <TextBlock Margin="0,5" FontSize="12">Select a scenario and set it's ID.</TextBlock>
         </StackPanel>
 
         <ListView 
@@ -80,7 +80,7 @@
             Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
 
             <Button Style="{StaticResource RoundedButtonStyle}" 
-                Content="Generate 3D Solids" Command="{Binding LoadModelCommand}" IsEnabled="{Binding IsScenarioSelected}"
+                Content="Set Model ID" Command="{Binding LoadModelCommand}" IsEnabled="{Binding IsScenarioSelected}"
                 Width="150" Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
         </StackPanel>
 

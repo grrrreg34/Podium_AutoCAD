@@ -1,4 +1,5 @@
-﻿using Newtonsoft.Json;
+﻿using Autodesk.AutoCAD.EditorInput;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Config;
@@ -8,6 +9,9 @@ using Podium_AutoCAD.Services;
 using Podium_AutoCAD.Utils;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+
+using Autodesk.AutoCAD.ApplicationServices;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace Podium_AutoCAD.ViewModels
 {
@@ -95,6 +99,9 @@ namespace Podium_AutoCAD.ViewModels
 
         private void LoadModel(object parameter)
         {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
             JObject? siteModelData = null;
             siteModelData = _modelService.GetModel(SelectedScenario.ModelId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
 
@@ -116,12 +123,16 @@ namespace Podium_AutoCAD.ViewModels
             if (!string.IsNullOrEmpty(proxyBuildingId))
             {
                 JObject? buildingModelData = null;
-                buildingModelData = _modelService.GetModel(proxyBuildingId, _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
-                GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, buildingModelData);
+                Commands.Commands.SelectedModelId = proxyBuildingId;
+                ed.WriteMessage($"\nPodium Model ID set successfully: {proxyBuildingId}");
+                //buildingModelData = _modelService.GetModel(proxyBuildingId, _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
+                //GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, buildingModelData);
             }
             else
             {
-                GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, siteModelData);
+                //GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, siteModelData);
+                Commands.Commands.SelectedModelId = SelectedScenario.ModelId.ToString();
+                ed.WriteMessage($"\nPodium Model ID set successfully: {SelectedScenario.ModelId.ToString()}");
             }
 
             _mainVm.CloseWindow();
