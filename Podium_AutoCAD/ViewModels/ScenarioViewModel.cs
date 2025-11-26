@@ -72,7 +72,7 @@ namespace Podium_AutoCAD.ViewModels
             _mainVm.SwitchView(ViewType.Project);
         }
 
-        public class ElementIdentifier
+        private class ElementIdentifier
         {
             [JsonProperty("type")]
             public string Type { get; set; }

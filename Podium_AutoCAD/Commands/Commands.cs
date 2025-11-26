@@ -49,17 +49,14 @@ namespace Podium_AutoCAD.Commands
             private set { _selectedJsonPath = value; }
         }
 
-        public static string BearerToken
-        {
-            get { return _bearerToken; }
-            private set { _bearerToken = value; }
-        }
+        public static string SelectedModelId { get; set; } = string.Empty;
 
         private bool _ribbonInitialized = false;
         public void Initialize()
         {
             AcApp.Idle += Application_Idle;
         }
+
         private void Application_Idle(object sender, EventArgs e)
         {
             if (!_ribbonInitialized)
@@ -118,34 +115,72 @@ namespace Podium_AutoCAD.Commands
             }
         }
 
+        [CommandMethod("PODIUM_SET_MODEL_ID")]
+        public static void SetModelId()
+        {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            PromptStringOptions pso = new PromptStringOptions("\nEnter Podium Model ID: ");
+            pso.AllowSpaces = false;
+
+            PromptResult pr = ed.GetString(pso);
+            
+            if (pr.Status == PromptStatus.OK)
+            {
+                SelectedModelId = pr.StringResult.Trim();
+                ed.WriteMessage($"\nPodium Model ID set successfully: {SelectedModelId}");
+            }
+            else
+            {
+                ed.WriteMessage("\nModel ID input cancelled.");
+                SelectedModelId = string.Empty;
+            }
+        }
+
         [CommandMethod("PODIUM_GENERATE_ALL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateAllElements()
         {
-            GeometryCreators.GenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid);
+            JObject? podiumModelData = null;
+            podiumModelData = PodiumHelpers.GetDataFromModelId();
+            if (podiumModelData == null) return;
+            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_SPATIAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateSpatialElements()
         {
-            GeometryCreators.GenerateElementsCore(FilterHelpers.SpatialCreationFilter, GenerationMode.Solid);
+            JObject? podiumModelData = null;
+            podiumModelData = PodiumHelpers.GetDataFromModelId();
+            if (podiumModelData == null) return;
+            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SpatialCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_STRUCTURAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateStructuralElements()
         {
-            GeometryCreators.GenerateElementsCore(FilterHelpers.StructureCreationFilter, GenerationMode.Solid);
+            JObject? podiumModelData = null;
+            podiumModelData = PodiumHelpers.GetDataFromModelId();
+            if (podiumModelData == null) return;
+            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.StructureCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_SERVICES_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateServicesElements()
         {
-            GeometryCreators.GenerateElementsCore(FilterHelpers.ServicesCreationFilter, GenerationMode.Solid);
+            JObject? podiumModelData = null;
+            podiumModelData = PodiumHelpers.GetDataFromModelId();
+            if (podiumModelData == null) return;
+            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.ServicesCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_BUILDING_SECTIONS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateTrackingPolylines()
         {
-            GeometryCreators.GenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly);
+            JObject? podiumModelData = null;
+            podiumModelData = PodiumHelpers.GetDataFromModelId();
+            if (podiumModelData == null) return;
+            GeometryCreators.ApiGenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly, podiumModelData);
         }
 
         [CommandMethod("PODIUM_CHECK_PLACEMENT", CommandFlags.Modal)]
