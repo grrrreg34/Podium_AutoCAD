@@ -7,15 +7,17 @@ using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Constants;
 using Podium_AutoCAD.Data;
+using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Json;
+using Podium_AutoCAD.Services.Data;
 using System.Windows.Automation;
 
 namespace Podium_AutoCAD.Utils
 {
     using AcColor = Autodesk.AutoCAD.Colors.Color;
-    using AcRegion = Autodesk.AutoCAD.DatabaseServices.Region;
     using AcFace = Autodesk.AutoCAD.DatabaseServices.PolyFaceMesh;
     using AcFaceRecord = Autodesk.AutoCAD.DatabaseServices.FaceRecord;
+    using AcRegion = Autodesk.AutoCAD.DatabaseServices.Region;
 
     public static class GeometryCreators
     {
@@ -27,27 +29,15 @@ namespace Podium_AutoCAD.Utils
 
             Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
-            List<IDrawableData> allDataToDraw = new() { };
-
-            try
+            List<IDrawableData> allDataToDraw = DataService.Instance.AllDataToDraw ?? new() { };
+            if (allDataToDraw.Count == 0)
             {
-                if (data == null)
-                {
-                    return;
-                }
-
-                allDataToDraw = JsonDataExtractor.GetMappedData(data, filter).ToList();
-
-                if (allDataToDraw.Count == 0)
-                {
-                    ed.WriteMessage("\nNo drawable elements found in JSON file.");
-                    return;
-                }
-            }
-            catch (System.Exception ex)
-            {
+                ed.WriteMessage("\nNo drawable elements found.");
                 return;
             }
+
+            Database dbH = HostApplicationServices.WorkingDatabase;
+            HashSet<string> existingIds = AcadFilterHelpers.GetExistingElementIds(dbH);
 
             ProgressMeter elementCreationProgress = new();
             int totalItems = allDataToDraw.Count;
@@ -73,6 +63,17 @@ namespace Podium_AutoCAD.Utils
                         {
                             try
                             {
+                                string elementId = item.Id;
+                                if (string.IsNullOrEmpty(elementId) || existingIds.Contains(elementId))
+                                {
+                                    continue;
+                                }
+
+                                if (!filter(item))
+                                {
+                                    continue;
+                                }
+
                                 // deal with polyline3d data
                                 if (item is DetailedPolyline3dData polylineData)
                                 {
@@ -189,7 +190,8 @@ namespace Podium_AutoCAD.Utils
                     return;
                 }
 
-                allDataToDraw = JsonDataExtractor.GetMappedData(data, filter).ToList();
+                //allDataToDraw = JsonDataExtractor.GetMappedData(data, filter).ToList();
+                allDataToDraw = JsonDataExtractor.GetMappedData(data).ToList();
 
                 if (allDataToDraw.Count == 0)
                 {

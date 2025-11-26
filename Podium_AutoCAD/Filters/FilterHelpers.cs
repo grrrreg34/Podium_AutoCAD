@@ -26,11 +26,11 @@ namespace Podium_AutoCAD.Filters
             return ExcludedElementTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
         }
 
-        public static bool SolidCreationFilter(JObject element)
+        public static bool SolidCreationFilter(IDrawableData item)
         {
-            string? type = element.Value<string>("type");
-            string? nature = element.Value<string>("nature");
-            string? name = element.Value<string>("name");
+            string? type = item.Type;
+            string? nature = item.Nature;
+            string? name = item.Name;
 
             if (type == null || nature == null || name == null)
             {
@@ -61,11 +61,11 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
-        public static bool StructureCreationFilter(JObject element)
+        public static bool StructureCreationFilter(IDrawableData item)
         {
-            string? type = element.Value<string>("type");
-            string? nature = element.Value<string>("nature");
-            string? name = element.Value<string>("name");
+            string? type = item.Type;
+            string? nature = item.Nature;
+            string? name = item.Name;
 
             if (type == null || nature == null || name == null)
             {
@@ -80,11 +80,11 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
-        public static bool ServicesCreationFilter(JObject element)
+        public static bool ServicesCreationFilter(IDrawableData item)
         {
-            string? type = element.Value<string>("type");
-            string? nature = element.Value<string>("nature");
-            string? name = element.Value<string>("name");
+            string? type = item.Type;
+            string? nature = item.Nature;
+            string? name = item.Name;
 
             if (type == null || nature == null || name == null)
             {
@@ -99,11 +99,11 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
-        public static bool SpatialCreationFilter(JObject element)
+        public static bool SpatialCreationFilter(IDrawableData item)
         {
-            string? type = element.Value<string>("type");
-            string? nature = element.Value<string>("nature");
-            string? name = element.Value<string>("name");
+            string? type = item.Type;
+            string? nature = item.Nature;
+            string? name = item.Name;
 
             if (type == null || nature == null || name == null)
             {
@@ -134,9 +134,9 @@ namespace Podium_AutoCAD.Filters
             return true;
         }
 
-        public static bool TrackingFilter(JObject element)
+        public static bool TrackingFilter(IDrawableData item)
         {
-            string? type = element.Value<string>("type");
+            string? type = item.Type;
 
             if (string.IsNullOrEmpty(type))
             {

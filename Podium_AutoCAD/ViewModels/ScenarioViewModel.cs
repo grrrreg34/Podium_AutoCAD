@@ -1,4 +1,5 @@
-﻿using Autodesk.AutoCAD.EditorInput;
+﻿using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.EditorInput;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
@@ -6,11 +7,10 @@ using Podium_AutoCAD.Config;
 using Podium_AutoCAD.Dtos;
 using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Services;
+using Podium_AutoCAD.Services.Data;
 using Podium_AutoCAD.Utils;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-
-using Autodesk.AutoCAD.ApplicationServices;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace Podium_AutoCAD.ViewModels
@@ -122,17 +122,23 @@ namespace Podium_AutoCAD.ViewModels
 
             if (!string.IsNullOrEmpty(proxyBuildingId))
             {
-                JObject? buildingModelData = null;
-                Commands.Commands.SelectedModelId = proxyBuildingId;
+                DataService.Instance.SelectedModelId = proxyBuildingId;
                 ed.WriteMessage($"\nPodium Model ID set successfully: {proxyBuildingId}");
-                //buildingModelData = _modelService.GetModel(proxyBuildingId, _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
-                //GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, buildingModelData);
+
+                JObject? buildingModelData = null;
+                buildingModelData = _modelService.GetModel(proxyBuildingId, _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
+                DataService.Instance.LoadModelData(buildingModelData);
+                ed.WriteMessage($"\nPodium Model Data retrieved successfully");
             }
             else
             {
-                //GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, siteModelData);
-                Commands.Commands.SelectedModelId = SelectedScenario.ModelId.ToString();
+                DataService.Instance.SelectedModelId = SelectedScenario.ModelId.ToString();
                 ed.WriteMessage($"\nPodium Model ID set successfully: {SelectedScenario.ModelId.ToString()}");
+
+                JObject? buildingModelData = null;
+                buildingModelData = _modelService.GetModel(SelectedScenario.ModelId.ToString(), _mainVm.AppConfig.PodiumUrl, _mainVm.Auth.IdToken);
+                DataService.Instance.LoadModelData(buildingModelData);
+                ed.WriteMessage($"\nPodium Model Data retrieved successfully");
             }
 
             _mainVm.CloseWindow();

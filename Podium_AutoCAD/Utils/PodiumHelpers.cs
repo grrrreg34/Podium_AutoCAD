@@ -89,13 +89,13 @@ namespace Podium_AutoCAD.Utils
             var authService = new AuthService(Config);
             var auth = authService.Authenticate(Config.UserEmail, Config.UserPassword);
 
-            if (string.IsNullOrEmpty(CommandMethods.SelectedModelId))
+            if (string.IsNullOrEmpty(Services.Data.DataService.Instance.SelectedModelId))
             {
                 ed.WriteMessage("\nError: No Podium ModelId has been set yet.");
                 return null;
             }
 
-            string modelId = CommandMethods.SelectedModelId;
+            string modelId = Services.Data.DataService.Instance.SelectedModelId;
 
             JObject? modelData = null;
 

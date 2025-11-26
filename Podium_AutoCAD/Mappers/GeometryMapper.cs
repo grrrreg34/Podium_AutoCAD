@@ -52,13 +52,13 @@ namespace Podium_AutoCAD.Mappers
                 string? elementId = element.Value<string>("id");
                 string? nature = element.Value<string>("nature") ?? "-";
 
-                if (type != "distributionElement" && type != "corridor")
-                {
-                    if (FilterHelpers.ExcludePrototypeElements(element) && type != "corridor")
-                    {
-                        return null;
-                    }
-                }
+                //if (type != "distributionElement" && type != "corridor")
+                //{
+                //    if (FilterHelpers.ExcludePrototypeElements(element) && type != "corridor")
+                //    {
+                //        return null;
+                //    }
+                //}
 
                 if (type == "distributionZone")
                 {

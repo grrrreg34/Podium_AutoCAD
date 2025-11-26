@@ -9,15 +9,16 @@ namespace Podium_AutoCAD.Json
 {
     public class JsonDataExtractor
     {
-        public static IEnumerable<IDrawableData> GetMappedData(JObject data, ElementFilter filter)
+        //public static IEnumerable<IDrawableData> GetMappedData(JObject data, ElementFilter filter)
+        public static IEnumerable<IDrawableData> GetMappedData(JObject data)
         {
             if (data == null)
             {
                 return new List<IDrawableData>();
             }
 
-            Database db = HostApplicationServices.WorkingDatabase;
-            HashSet<string> existingIds = AcadFilterHelpers.GetExistingElementIds(db);
+            //Database db = HostApplicationServices.WorkingDatabase;
+            //HashSet<string> existingIds = AcadFilterHelpers.GetExistingElementIds(db);
 
             try
             {
@@ -38,15 +39,15 @@ namespace Podium_AutoCAD.Json
                     foreach (JObject element in elementsArray.OfType<JObject>())
                     {
                         string elementId = element.SelectToken("id")?.Value<string>();
-                        if (string.IsNullOrEmpty(elementId) || existingIds.Contains(elementId))
-                        {
-                            continue;
-                        }
+                        //if (string.IsNullOrEmpty(elementId) || existingIds.Contains(elementId))
+                        //{
+                        //    continue;
+                        //}
 
-                        if (!filter(element))
-                        {
-                            continue;
-                        }
+                        //if (!filter(element))
+                        //{
+                        //    continue;
+                        //}
 
                         // Determine geometry type
                         string geomType = element.SelectToken("geometry.primary.type")?.Value<string>();
@@ -143,10 +144,10 @@ namespace Podium_AutoCAD.Json
 
                                 string templateId = templatePair.Key;
                                 string combinedElementId = elementId + "-" + templateId;
-                                if (existingIds.Contains(combinedElementId))
-                                {
-                                    continue;
-                                }
+                                //if (existingIds.Contains(combinedElementId))
+                                //{
+                                //    continue;
+                                //}
 
                                 switch (geometryType)
                                 {

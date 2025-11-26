@@ -58,7 +58,7 @@ namespace Podium_AutoCAD.UI
             RibbonRowPanel setupColumn = new RibbonRowPanel();
 
             RibbonButton podiumLoginButton = CreateRibbonButton(
-                "Podium\nLogin & Set ID",
+                "Podium\nLogin & Pull Data",
                 "PODIUM_LOGIN",
                 CommandMethods.LaunchLoginWindow,
                 "podium_logo_64x64.png"
@@ -68,7 +68,7 @@ namespace Podium_AutoCAD.UI
             panelSource.Items.Add(new RibbonSeparator());
 
             RibbonButton setModelIdButton = CreateRibbonButton(
-                "Set\nModel ID",
+                "Pull Data\nModel ID",
                 "PODIUM_SET_MODEL_ID",
                 CommandMethods.SetModelId,
                 "path_64x64.png"
@@ -86,7 +86,7 @@ namespace Podium_AutoCAD.UI
             panelSource.Items.Add(generatePolylinesButton);
 
             RibbonButton updateModelDataButton = CreateRibbonButton(
-                "Patch\nBoundaries",
+                "Create JSON\nBoundaries",
                 "PODIUM_CHECK_PLACEMENT",
                 CommandMethods.CheckPlacement,
                 "boundaries_new_64x64.png"

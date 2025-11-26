@@ -10,12 +10,14 @@ using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Constants;
 using Podium_AutoCAD.Data;
 using Podium_AutoCAD.Filters;
+using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Json;
+using Podium_AutoCAD.Services;
+using Podium_AutoCAD.Services.Data;
 using Podium_AutoCAD.UI;
 using Podium_AutoCAD.Utils;
 using Podium_AutoCAD.ViewModels;
 using Podium_AutoCAD.Views;
-using Podium_AutoCAD.Filters;
 using System;
 using System.Windows;
 using System.Windows.Interop;
@@ -36,7 +38,7 @@ namespace Podium_AutoCAD.Commands
         PolylineOnly = 2
     }
 
-    public delegate bool ElementFilter(JObject element);
+    public delegate bool ElementFilter(IDrawableData element);
 
     public class Commands : IExtensionApplication
     {
@@ -50,7 +52,7 @@ namespace Podium_AutoCAD.Commands
             private set { _selectedJsonPath = value; }
         }
 
-        public static string SelectedModelId { get; set; } = string.Empty;
+        //public static string SelectedModelId { get; set; } = string.Empty;
 
         private bool _ribbonInitialized = false;
         public void Initialize()
@@ -129,58 +131,103 @@ namespace Podium_AutoCAD.Commands
             
             if (pr.Status == PromptStatus.OK)
             {
-                SelectedModelId = pr.StringResult.Trim();
-                ed.WriteMessage($"\nPodium Model ID set successfully: {SelectedModelId}");
+                Services.Data.DataService.Instance.SelectedModelId = pr.StringResult.Trim();
+                ed.WriteMessage($"\nPodium Model ID set successfully: {pr.StringResult.Trim()}");
+
+                JObject? podiumModelData = null;
+                podiumModelData = PodiumHelpers.GetDataFromModelId();
+                DataService.Instance.LoadModelData(podiumModelData);
+                ed.WriteMessage($"\nPodium Model Data retrieved successfully");
             }
             else
             {
                 ed.WriteMessage("\nModel ID input cancelled.");
-                SelectedModelId = string.Empty;
+                Services.Data.DataService.Instance.SelectedModelId = string.Empty;
             }
         }
 
         [CommandMethod("PODIUM_GENERATE_ALL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateAllElements()
         {
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
+
             GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SolidCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_SPATIAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateSpatialElements()
         {
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
+
             GeometryCreators.ApiGenerateElementsCore(FilterHelpers.SpatialCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_STRUCTURAL_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateStructuralElements()
         {
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
+
             GeometryCreators.ApiGenerateElementsCore(FilterHelpers.StructureCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_SERVICES_ELEMENTS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateServicesElements()
         {
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
+
             GeometryCreators.ApiGenerateElementsCore(FilterHelpers.ServicesCreationFilter, GenerationMode.Solid, podiumModelData);
         }
 
         [CommandMethod("PODIUM_GENERATE_BUILDING_SECTIONS", CommandFlags.Modal | CommandFlags.Session)]
         public static void GenerateTrackingPolylines()
         {
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
+
             GeometryCreators.ApiGenerateElementsCore(FilterHelpers.TrackingFilter, GenerationMode.PolylineOnly, podiumModelData);
         }
 
