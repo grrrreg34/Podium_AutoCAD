@@ -1,4 +1,5 @@
 ﻿using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Runtime;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Commands;
 using Podium_AutoCAD.Data;
@@ -9,16 +10,18 @@ namespace Podium_AutoCAD.Json
 {
     public class JsonDataExtractor
     {
-        //public static IEnumerable<IDrawableData> GetMappedData(JObject data, ElementFilter filter)
         public static IEnumerable<IDrawableData> GetMappedData(JObject data)
         {
+            var doc = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument;
+            var db = doc.Database;
+            var ed = doc.Editor;
+
             if (data == null)
             {
                 return new List<IDrawableData>();
             }
 
-            //Database db = HostApplicationServices.WorkingDatabase;
-            //HashSet<string> existingIds = AcadFilterHelpers.GetExistingElementIds(db);
+            var finalDrawableDataList = new List<IDrawableData>();
 
             try
             {
@@ -34,20 +37,11 @@ namespace Podium_AutoCAD.Json
                 if (data.TryGetValue("elements", out JToken elementsToken) && elementsToken.Type == JTokenType.Array)
                 {
                     JArray elementsArray = (JArray)elementsToken;
-                    var finalDrawableDataList = new List<IDrawableData>();
 
                     foreach (JObject element in elementsArray.OfType<JObject>())
                     {
-                        string elementId = element.SelectToken("id")?.Value<string>();
-                        //if (string.IsNullOrEmpty(elementId) || existingIds.Contains(elementId))
-                        //{
-                        //    continue;
-                        //}
 
-                        //if (!filter(element))
-                        //{
-                        //    continue;
-                        //}
+                        string elementId = element.SelectToken("id")?.Value<string>();
 
                         // Determine geometry type
                         string geomType = element.SelectToken("geometry.primary.type")?.Value<string>();
@@ -176,16 +170,16 @@ namespace Podium_AutoCAD.Json
                                 }
                             }
                         }
-
                     }
                     return finalDrawableDataList;
                 }
             }
-            catch (Exception)
+            catch (System.Exception ex)
             {
+                ed.WriteMessage($"\nError during data mapping: {ex.Message}");
             }
 
-            return new List<IDrawableData>();
+            return finalDrawableDataList;
         }
 
         public static (List<string> parentIds, List<JToken> placementData) GetPlacementData(

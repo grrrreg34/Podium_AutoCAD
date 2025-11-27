@@ -130,12 +130,20 @@ namespace Podium_AutoCAD.UI
             panelSource.Items.Add(new RibbonSeparator());
 
             RibbonButton readParametersButton = CreateRibbonButton(
-                "Read\nProperties",
+                "Read Solid\nProperties",
                 "PODIUM_READ_XDATA",
                 CommandMethods.ReadPodiumXDataDirect,
-                "read_metrics_64x64.png"
+                "info_64x64.png"
             );
             panelSource.Items.Add(readParametersButton);
+
+            RibbonButton readPodiumParametersButton = CreateRibbonButton(
+                "Read Model\nProperties",
+                "PODIUM_GET_PROPERTIES",
+                CommandMethods.GetPodiumMetrics,
+                "read_metrics_64x64.png"
+            );
+            panelSource.Items.Add(readPodiumParametersButton);
 
             panelSource.Items.Add(new RibbonSeparator());
 

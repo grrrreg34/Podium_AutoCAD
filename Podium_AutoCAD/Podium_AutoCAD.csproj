@@ -16,6 +16,7 @@
       <None Remove="Resources\boundaries_64x64.png" />
       <None Remove="Resources\boundaries_new_64x64.png" />
       <None Remove="Resources\create_64x64.png" />
+      <None Remove="Resources\info_64x64.png" />
       <None Remove="Resources\layers_64x64.png" />
       <None Remove="Resources\path_64x64.png" />
       <None Remove="Resources\podium+name-200.png" />
@@ -73,6 +74,7 @@
     <Resource Include="Resources\create_64x64.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>
+    <Resource Include="Resources\info_64x64.png" />
     <Resource Include="Resources\layers_64x64.png">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>

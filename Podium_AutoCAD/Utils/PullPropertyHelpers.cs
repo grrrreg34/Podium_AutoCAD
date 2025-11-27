@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Constants;
 using Podium_AutoCAD.Filters;
+using Podium_AutoCAD.Services.Data;
 using System.IO;
 using System.Text;
 using static Podium_AutoCAD.ViewModels.ScenarioViewModel;
@@ -186,9 +187,12 @@ namespace Podium_AutoCAD.Utils
             }
 
             // try to get Podium model data
-            JObject? podiumModelData = null;
-            podiumModelData = PodiumHelpers.GetDataFromModelId();
-            if (podiumModelData == null) return;
+            JObject? podiumModelData = DataService.Instance.RawModelData;
+            if (podiumModelData == null)
+            {
+                ed.WriteMessage($"\nNo Podium data detected. Set Model ID first.");
+                return;
+            }
 
             // process selection
             if (foundElementIds.Count > 0)
@@ -196,9 +200,10 @@ namespace Podium_AutoCAD.Utils
                 JArray elementsArray = (JArray)podiumModelData["elements"];
                 List<ElementIdentifier>? identifiers = elementsArray.ToObject<List<ElementIdentifier>>();
 
-                if (identifiers == null) return;
-
-                List<Dictionary<string, object?>> allFacetsToProcess = new List<Dictionary<string, object?>>();
+                if (identifiers == null || identifiers.Count == 0 || foundElementIds.Count == 0)
+                {
+                    return;
+                }
 
                 foreach (string id in foundElementIds.Distinct())
                 {
@@ -208,20 +213,31 @@ namespace Podium_AutoCAD.Utils
                     if (matchedElement?.Facets != null)
                     {
                         JObject metricsToFlatten = matchedElement.Facets;
-
                         var flatMetrics = FlattenJson(metricsToFlatten);
+                        ed.WriteMessage($"\n\n--- Metrics Found for Element ID: {id} ---");
+                        foreach (var kvp in flatMetrics)
+                        {
+                            string key = kvp.Key;
+                            object? value = kvp.Value;
 
-                        allFacetsToProcess.Add(flatMetrics);
+                            if (key.EndsWith(".value", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string baseName = key.Substring(0, key.Length - 6);
+                                string unitKey = $"{baseName}.unit";
+
+                                if (flatMetrics.TryGetValue(unitKey, out object? unitValue))
+                                {
+                                    ed.WriteMessage($"\n{baseName}: {value} {unitValue}");
+                                }
+                            }
+                        }
+                        ed.WriteMessage("\n-------------------------------------------");
                     }
                     else
                     {
-                        ed.WriteMessage($"\nWarning: Element ID {id} not found in model data.");
+                        ed.WriteMessage($"\nWarning: Element ID {id} found in selection but not in model data.");
                     }
                 }
-                string csvOutput = GenerateCsv(allFacetsToProcess);
-                string filename = $"Podium_Metrics_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
-
-                SaveCsvToDownloads(csvOutput, filename);
             }
             else
             {

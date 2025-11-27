@@ -80,7 +80,7 @@
             Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
 
             <Button Style="{StaticResource RoundedButtonStyle}" 
-                Content="Set Model ID" Command="{Binding LoadModelCommand}" IsEnabled="{Binding IsScenarioSelected}"
+                Content="Pull Podium Data" Command="{Binding LoadModelCommand}" IsEnabled="{Binding IsScenarioSelected}"
                 Width="150" Margin="10 20 10 20" Padding="10 5" HorizontalAlignment="Right"/>
         </StackPanel>
 

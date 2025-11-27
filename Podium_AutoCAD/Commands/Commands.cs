@@ -395,7 +395,7 @@ namespace Podium_AutoCAD.Commands
             List<UnitPolylineData> allUnitCoordinates = ApartmentUnitHelpers.RunRoomProcessingCommand();
         }
 
-        [CommandMethod("PODIUM_GET_FACETS")]
+        [CommandMethod("PODIUM_GET_PROPERTIES")]
         public static void GetPodiumMetrics()
         {
             PullPropertyHelpers.GetSelectedElementIds();
