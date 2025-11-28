@@ -3,6 +3,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Podium_AutoCAD.Constants;
+using Podium_AutoCAD.Data;
 using Podium_AutoCAD.Filters;
 using Podium_AutoCAD.Services.Data;
 using System.IO;
@@ -13,15 +14,6 @@ namespace Podium_AutoCAD.Utils
 {
     public class PullPropertyHelpers
     {
-        private class ElementIdentifier
-        {
-            [JsonProperty("id")]
-            public string ElementId { get; set; }
-
-            [JsonProperty("facets")]
-            public JObject? Facets { get; set; }
-        }
-
         public static Dictionary<string, object?> FlattenJson(JObject json, string path = "")
         {
             var flatData = new Dictionary<string, object?>();
@@ -158,33 +150,33 @@ namespace Podium_AutoCAD.Utils
             // get element IDs from selected solids
             List<string> foundElementIds = new List<string>();
 
-            using (Transaction tr = db.TransactionManager.StartTransaction())
-            {
-                SelectionSet ss = psr.Value;
+            //using (Transaction tr = db.TransactionManager.StartTransaction())
+            //{
+            //    SelectionSet ss = psr.Value;
 
-                foreach (SelectedObject selectedObject in ss)
-                {
-                    if (selectedObject != null)
-                    {
-                        Entity ent = tr.GetObject(selectedObject.ObjectId, OpenMode.ForRead) as Entity;
+            //    foreach (SelectedObject selectedObject in ss)
+            //    {
+            //        if (selectedObject != null)
+            //        {
+            //            Entity ent = tr.GetObject(selectedObject.ObjectId, OpenMode.ForRead) as Entity;
 
-                        if (ent is Solid3d solid)
-                        {
-                            ResultBuffer rb = solid.GetXDataForApplication(GlobalConstants.PODIUM_APP_NAME);
+            //            if (ent is Solid3d solid)
+            //            {
+            //                ResultBuffer rb = solid.GetXDataForApplication(GlobalConstants.PODIUM_APP_NAME);
 
-                            if (rb != null)
-                            {
-                                string? elementId = AcadFilterHelpers.ExtractElementIdFromXData(rb);
-                                if (!string.IsNullOrEmpty(elementId))
-                                {
-                                    foundElementIds.Add(elementId);
-                                }
-                            }
-                        }
-                    }
-                }
-                tr.Commit();
-            }
+            //                if (rb != null)
+            //                {
+            //                    string? elementId = AcadFilterHelpers.ExtractElementIdFromXData(rb);
+            //                    if (!string.IsNullOrEmpty(elementId))
+            //                    {
+            //                        foundElementIds.Add(elementId);
+            //                    }
+            //                }
+            //            }
+            //        }
+            //    }
+            //    tr.Commit();
+            //}
 
             // try to get Podium model data
             JObject? podiumModelData = DataService.Instance.RawModelData;
@@ -197,47 +189,46 @@ namespace Podium_AutoCAD.Utils
             // process selection
             if (foundElementIds.Count > 0)
             {
-                JArray elementsArray = (JArray)podiumModelData["elements"];
-                List<ElementIdentifier>? identifiers = elementsArray.ToObject<List<ElementIdentifier>>();
+                //List<ElementIdentifier>? identifiers = DataService.Instance.AllIdentifiers;
 
-                if (identifiers == null || identifiers.Count == 0 || foundElementIds.Count == 0)
-                {
-                    return;
-                }
+                //if (identifiers == null || identifiers.Count == 0 || foundElementIds.Count == 0)
+                //{
+                //    return;
+                //}
 
-                foreach (string id in foundElementIds.Distinct())
-                {
-                    ElementIdentifier? matchedElement = identifiers
-                        .FirstOrDefault(e => e.ElementId?.Equals(id, StringComparison.OrdinalIgnoreCase) == true);
+                //foreach (string id in foundElementIds.Distinct())
+                //{
+                //    ElementIdentifier? matchedElement = identifiers
+                //        .FirstOrDefault(e => e.ElementId?.Equals(id, StringComparison.OrdinalIgnoreCase) == true);
 
-                    if (matchedElement?.Facets != null)
-                    {
-                        JObject metricsToFlatten = matchedElement.Facets;
-                        var flatMetrics = FlattenJson(metricsToFlatten);
-                        ed.WriteMessage($"\n\n--- Metrics Found for Element ID: {id} ---");
-                        foreach (var kvp in flatMetrics)
-                        {
-                            string key = kvp.Key;
-                            object? value = kvp.Value;
+                //    if (matchedElement?.Facets != null)
+                //    {
+                //        JObject metricsToFlatten = matchedElement.Facets;
+                //        var flatMetrics = FlattenJson(metricsToFlatten);
+                //        ed.WriteMessage($"\n\n--- Metrics Found for Element ID: {id} ---");
+                //        foreach (var kvp in flatMetrics)
+                //        {
+                //            string key = kvp.Key;
+                //            object? value = kvp.Value;
 
-                            if (key.EndsWith(".value", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string baseName = key.Substring(0, key.Length - 6);
-                                string unitKey = $"{baseName}.unit";
+                //            if (key.EndsWith(".value", StringComparison.OrdinalIgnoreCase))
+                //            {
+                //                string baseName = key.Substring(0, key.Length - 6);
+                //                string unitKey = $"{baseName}.unit";
 
-                                if (flatMetrics.TryGetValue(unitKey, out object? unitValue))
-                                {
-                                    ed.WriteMessage($"\n{baseName}: {value} {unitValue}");
-                                }
-                            }
-                        }
-                        ed.WriteMessage("\n-------------------------------------------");
-                    }
-                    else
-                    {
-                        ed.WriteMessage($"\nWarning: Element ID {id} found in selection but not in model data.");
-                    }
-                }
+                //                if (flatMetrics.TryGetValue(unitKey, out object? unitValue))
+                //                {
+                //                    ed.WriteMessage($"\n{baseName}: {value} {unitValue}");
+                //                }
+                //            }
+                //        }
+                //        ed.WriteMessage("\n-------------------------------------------");
+                //    }
+                //    else
+                //    {
+                //        ed.WriteMessage($"\nWarning: Element ID {id} found in selection but not in model data.");
+                //    }
+                //}
             }
             else
             {

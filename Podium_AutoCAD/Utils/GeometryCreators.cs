@@ -29,7 +29,25 @@ namespace Podium_AutoCAD.Utils
 
             Autodesk.AutoCAD.ApplicationServices.Core.Application.UpdateScreen();
 
-            List<IDrawableData> allDataToDraw = DataService.Instance.AllDataToDraw ?? new() { };
+            List<IDrawableData>? allDataToDraw = null;
+
+            if (filter == FilterHelpers.SolidCreationFilter)
+            {
+               allDataToDraw = DataService.Instance.GetAllDrawableData()?.ToList() ?? new List<IDrawableData>();
+            }
+            else if (filter == FilterHelpers.SpatialCreationFilter)
+            {
+                allDataToDraw = DataService.Instance.GetSpatialData()?.ToList() ?? new List<IDrawableData>();
+            }
+            else if (filter == FilterHelpers.StructureCreationFilter)
+            {
+                allDataToDraw = DataService.Instance.GetStructuralData()?.ToList() ?? new List<IDrawableData>();
+            }
+            else if (filter == FilterHelpers.ServicesCreationFilter)
+            {
+                allDataToDraw = DataService.Instance.GetServicesData()?.ToList() ?? new List<IDrawableData>();
+            }
+
             if (allDataToDraw.Count == 0)
             {
                 ed.WriteMessage("\nNo drawable elements found.");
